@@ -363,7 +363,9 @@ def test_backend_selection_and_unavailable_guidance(monkeypatch):
 # Metadata, files and upload package contract
 # ======================================================================
 def test_metadata_txt_contract():
-    parser = configparser.ConfigParser(interpolation=None)
+    # Same parser the plugins.qgis.org validator uses (interpolation ON): a bare
+    # '%' anywhere in metadata.txt makes the official upload fail.
+    parser = configparser.ConfigParser()
     parser.optionxform = str
     with open(PLUGIN_ROOT / "metadata.txt", "r", encoding="utf-8") as fh:
         parser.read_file(fh)
@@ -387,7 +389,8 @@ def test_metadata_txt_contract():
     for kw in ("Offline Editing", "Mergin Maps", "QFieldSync", "RecoverLand", "GeoLineage", "NextGIS Connect", "Tissot", "LayerDiffViewer"):
         assert kw in about, kw
     assert "pygeodiff" in about and "fallback" in about.lower()
-    assert "100%" in about and "heuristic" in about.lower() and "silent_break" in about
+    assert "complete recall" in about and "heuristic" in about.lower() and "silent_break" in about
+    assert "%" not in about
     assert "PostGIS" in about and "GeoPackage" in about and "session" in about.lower()
     # Chinese explanation is bundled in `about` too.
     assert "中文说明" in about and "启发式" in about

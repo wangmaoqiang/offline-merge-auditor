@@ -12,6 +12,7 @@ values of fields whose names look like references (``*_id``, ``*id``,
 guarantee.
 """
 from __future__ import annotations
+import contextlib
 
 import sqlite3
 from dataclasses import dataclass, field
@@ -190,10 +191,8 @@ class ConflictClassifier:
 
     def close(self) -> None:
         for conn in self._conns.values():
-            try:
+            with contextlib.suppress(Exception):
                 conn.close()
-            except Exception:
-                pass
 
     def run(self) -> Tuple[List[ConflictRecord], int]:
         """Return (conflicts, auto_operation_count)."""

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Main Dock widget: five-state merge workflow, adjudication host, canvas mode, impact layer."""
 from __future__ import annotations
+import contextlib
 
 import html
 import os
@@ -162,16 +163,12 @@ QCheckBox#omaImpactChk { color: #17212b; font-weight: 600; }
 
 def _qtype(name: str):
     """QMetaType type constant for QString / LongLong across Qt5 and Qt6."""
-    try:
-        from qgis.PyQt.QtCore import QMetaType
-
+    with contextlib.suppress(Exception):
         type_enum = getattr(QMetaType, "Type", None)
         if type_enum is not None and hasattr(type_enum, name):
             return getattr(type_enum, name)
         if hasattr(QMetaType, name):
             return getattr(QMetaType, name)
-    except Exception:
-        pass
     from qgis.PyQt.QtCore import QVariant
 
     var_enum = getattr(QVariant, "Type", QVariant)
@@ -374,10 +371,8 @@ class DockWidget(QWidget):
         bl.setContentsMargins(10, 8, 10, 8)
         bl.setSpacing(8)
         icon_lbl = QLabel()
-        try:
+        with contextlib.suppress(Exception):
             icon_lbl.setPixmap(app_icon().pixmap(34, 34))
-        except Exception:
-            pass
         bl.addWidget(icon_lbl, 0, enum(Qt, "AlignmentFlag", "AlignVCenter"))
         tcol = QVBoxLayout()
         tcol.setSpacing(0)
@@ -864,10 +859,8 @@ class DockWidget(QWidget):
         self._analysis_cancelled = True
         task = self._task
         if task is not None:
-            try:
+            with contextlib.suppress(Exception):
                 task.cancel()
-            except Exception:
-                pass
         self._task = None
         self._set_state(STATE_PRECHECK)
         self._render_precheck()
@@ -876,10 +869,8 @@ class DockWidget(QWidget):
     def _on_prepare_done(self, task: _EngineTask) -> None:
         if self._analysis_cancelled or self.state != STATE_ANALYSIS:
             if task.result is not None:
-                try:
+                with contextlib.suppress(Exception):
                     task.result.close()
-                except Exception:
-                    pass
             return
         if task.error is not None:
             self.last_error = task.error
@@ -1236,11 +1227,9 @@ class DockWidget(QWidget):
         self._task = task
         task.completed.connect(lambda t=task: self._task_finished(t, on_done))
         if self.use_background:
-            try:
+            with contextlib.suppress(Exception):
                 QgsApplication.taskManager().addTask(task)
                 return
-            except Exception:
-                pass
         task.run()
         self._task_finished(task, on_done)
 
@@ -1517,10 +1506,8 @@ class DockWidget(QWidget):
     def _canvas_focus(self, cid: str) -> None:
         self._canvas_current = cid
         if self._dialog is not None and self._dialog.isVisible():
-            try:
+            with contextlib.suppress(Exception):
                 self._dialog.select_conflict(cid, show_detail=False)
-            except Exception:
-                pass
 
     def _canvas_open_details(self, cid: str) -> None:
         self._canvas_current = cid
@@ -1564,24 +1551,18 @@ class DockWidget(QWidget):
         self.canvas_mode = False
         if tool is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             canvas = getattr(self.iface, "mapCanvas", lambda: None)() if self.iface is not None else None
             if canvas is not None:
                 if canvas.mapTool() is tool:
-                    try:
+                    with contextlib.suppress(Exception):
                         canvas.unsetMapTool(tool)
-                    except Exception:
-                        pass
                 if tool.is_active():
                     tool.deactivate()
                 prev = self._prev_map_tool
                 if prev is not None and prev is not tool:
-                    try:
+                    with contextlib.suppress(Exception):
                         canvas.setMapTool(prev)
-                    except Exception:
-                        pass
-        except Exception:
-            pass
         self._prev_map_tool = None
         self._canvas_current = None
 
@@ -1692,11 +1673,9 @@ class DockWidget(QWidget):
         self.rolled_back = False
         self._history_dirty = False
         if self._dialog is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._dialog.setEnabled(True)
                 self._dialog.hide()
-            except Exception:
-                pass
         if self.canvas_mode or self.canvas_btn.isChecked():
             self.canvas_btn.blockSignals(True)
             self.canvas_btn.setChecked(False)
@@ -1737,10 +1716,8 @@ class DockWidget(QWidget):
 
     def _clear_message_bar(self) -> None:
         if self._message_widget is not None and self.iface is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self.iface.messageBar().popWidget(self._message_widget)
-            except Exception:
-                pass
         self._message_widget = None
 
     def open_merge_ledger(self, session_id: Optional[str] = None) -> None:
@@ -1929,23 +1906,17 @@ class DockWidget(QWidget):
     def _remove_impact_layers(self) -> None:
         if self._impact_group is None and not self._impact_layers:
             return
-        try:
+        with contextlib.suppress(Exception):
             project = QgsProject.instance()
             for layer in list(self._impact_layers):
-                try:
+                with contextlib.suppress(Exception):
                     project.removeMapLayer(layer.id())
-                except Exception:
-                    pass
             group = self._impact_group
             if group is not None:
-                try:
+                with contextlib.suppress(Exception):
                     root = project.layerTreeRoot()
                     if group.parent() is root:
                         root.removeChildNode(group)
-                except Exception:
-                    pass
-        except Exception:
-            pass
         self._impact_layers = []
         self._impact_group = None
 
@@ -2011,6 +1982,8 @@ class DockWidget(QWidget):
                     try:
                         fid_val = int(op.get("fid"))
                     except Exception:
+                        fid_val = None
+                    if fid_val is None:
                         continue
                     feat = src.getFeature(fid_val)
                     if feat is None or not feat.hasGeometry():
@@ -2035,7 +2008,7 @@ class DockWidget(QWidget):
                     sym = QgsSymbol.defaultSymbol(geom_type)
                     if sym is None:
                         continue
-                    try:
+                    with contextlib.suppress(Exception):
                         sym.setColor(QColor(hex_color))
                         sym.setOpacity(0.8)
                         sl = sym.symbolLayer(0)
@@ -2045,8 +2018,6 @@ class DockWidget(QWidget):
                             sl.setStrokeWidth(0.5)
                         if op_type == "delete" and hasattr(sl, "setStrokeStyle"):
                             sl.setStrokeStyle(enum(Qt, "PenStyle", "DashLine"))
-                    except Exception:
-                        pass
                     cats.append(QgsRendererCategory(op_type, sym, label))
                 mem.setRenderer(QgsCategorizedSymbolRenderer("op", cats))
                 project.addMapLayer(mem, False)
@@ -2054,40 +2025,28 @@ class DockWidget(QWidget):
                 created.append(mem)
         except Exception:
             for layer in created:
-                try:
+                with contextlib.suppress(Exception):
                     project.removeMapLayer(layer.id())
-                except Exception:
-                    pass
-            try:
+            with contextlib.suppress(Exception):
                 root.removeChildNode(group)
-            except Exception:
-                pass
             raise
         if created:
             self._impact_group = group
             self._impact_layers = created
-            try:
+            with contextlib.suppress(Exception):
                 group.setExpanded(True)
-            except Exception:
-                pass
         else:
-            try:
+            with contextlib.suppress(Exception):
                 root.removeChildNode(group)
-            except Exception:
-                pass
 
     # ==================================================================
     # history / cleanup
     # ==================================================================
     def _refresh_history_views(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self.timeline_view.refresh()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             self.ledger_view.refresh()
-        except Exception:
-            pass
 
     def _on_history_changed(self) -> None:
         self._remove_impact_layers()
@@ -2121,23 +2080,17 @@ class DockWidget(QWidget):
         if self.canvas_mode or (self._map_tool is not None and self._map_tool.is_active()):
             self._exit_canvas_mode()
         if self._dialog is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._dialog.hide()
                 self._dialog.deleteLater()
-            except Exception:
-                pass
             self._dialog = None
         if self._plan is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._plan.close()
-            except Exception:
-                pass
             self._plan = None
-        try:
+        with contextlib.suppress(Exception):
             self.batch_panel.reset()
             self.batch_panel.hide()
-        except Exception:
-            pass
         self._remove_impact_layers()
         self._last_result = None
         self._history_dirty = False
@@ -2150,10 +2103,8 @@ class DockWidget(QWidget):
         """Called from the plugin's unload(): stop background work and release resources."""
         task = self._task
         if task is not None:
-            try:
+            with contextlib.suppress(Exception):
                 task.cancel()
-            except Exception:
-                pass
         self._task = None
         self._analysis_cancelled = True
         self._exit_canvas_mode()

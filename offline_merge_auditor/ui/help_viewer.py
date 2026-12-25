@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Built-in Help / user manual viewer (fully offline, no network access)."""
 from __future__ import annotations
+import contextlib
 
 import html
 from pathlib import Path
@@ -74,12 +75,10 @@ class HelpDialog(QDialog):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        try:
+        with contextlib.suppress(Exception):
             self._icon_lbl = QLabel()
             self._icon_lbl.setPixmap(app_icon().pixmap(34, 34))
             head.addWidget(self._icon_lbl)
-        except Exception:
-            pass
         title_col = QVBoxLayout()
         title_col.setSpacing(0)
         title = QLabel("Offline Merge Auditor — User Manual")

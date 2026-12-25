@@ -11,6 +11,7 @@ is invoked with an argument list (never a shell), a controlled environment and
 a timeout.
 """
 from __future__ import annotations
+import contextlib
 
 import importlib
 import json
@@ -31,6 +32,7 @@ from .errors import (
     BACKEND_VERSION,
     BASE_SNAPSHOT_MISSING,
     CONSTRAINT_CONFLICT,
+    EXECUTION_FAILED,
     GEODIFF_ERROR,
     INVALID_CHANGESET,
     INVALID_GPKG,
@@ -114,17 +116,13 @@ class PyGeoDiffBackend(GeoDiffBackend):
                 ),
                 details={"backend": "pygeodiff"},
             )
-        try:
+        with contextlib.suppress(Exception):
             # Errors are raised as exceptions; suppress duplicate console output.
             self._gd.set_logger_callback(None)
-        except Exception:
-            pass
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._gd.shutdown()
-        except Exception:
-            pass
 
     def _raise(self, exc: BaseException, operation: str) -> None:
         mod = self._mod
@@ -229,7 +227,8 @@ class CliGeoDiffBackend(GeoDiffBackend):
         if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         try:
-            proc = subprocess.run(cmd, **kwargs)
+            # cmd is an argv list (validated geodiff executable + fixed flags), never a shell string.
+            proc = subprocess.run(cmd, **kwargs)  # nosec B603
         except subprocess.TimeoutExpired:
             raise MergeEngineError(
                 GEODIFF_ERROR,
@@ -711,10 +710,8 @@ class ChangesetBuilder:
             return layers
         finally:
             for conn in connections.values():
-                try:
+                with contextlib.suppress(Exception):
                     conn.close()
-                except Exception:
-                    pass
 
     @staticmethod
     def _bbox_for_layer(

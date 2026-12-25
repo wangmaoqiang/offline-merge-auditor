@@ -401,7 +401,8 @@ def select_columns_sql(schema: LayerSchema) -> str:
 
 
 def fetch_row(conn: sqlite3.Connection, schema: LayerSchema, fid: Any) -> Optional[Dict[str, Any]]:
-    sql = "SELECT {} FROM {} WHERE {} = ?".format(
+    # Identifiers go through quote_ident(); the fid is bound as a parameter.
+    sql = "SELECT {} FROM {} WHERE {} = ?".format(  # nosec B608
         select_columns_sql(schema), quote_ident(schema.name), quote_ident(schema.fid_col)
     )
     row = conn.execute(sql, (fid,)).fetchone()
@@ -411,14 +412,16 @@ def fetch_row(conn: sqlite3.Connection, schema: LayerSchema, fid: Any) -> Option
 
 
 def fetch_all_rows(conn: sqlite3.Connection, schema: LayerSchema) -> List[Dict[str, Any]]:
-    sql = "SELECT {} FROM {} ORDER BY {}".format(
+    # Identifiers go through quote_ident(); no user data is interpolated.
+    sql = "SELECT {} FROM {} ORDER BY {}".format(  # nosec B608
         select_columns_sql(schema), quote_ident(schema.name), quote_ident(schema.fid_col)
     )
     return [{name: row[name] for name in schema.column_names} for row in conn.execute(sql)]
 
 
 def count_rows(conn: sqlite3.Connection, schema: LayerSchema) -> int:
-    row = conn.execute("SELECT COUNT(*) FROM {}".format(quote_ident(schema.name))).fetchone()
+    # Identifiers go through quote_ident(); no user data is interpolated.
+    row = conn.execute("SELECT COUNT(*) FROM {}".format(quote_ident(schema.name))).fetchone()  # nosec B608
     return int(row[0]) if row else 0
 
 

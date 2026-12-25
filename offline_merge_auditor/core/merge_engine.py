@@ -16,6 +16,7 @@ Safety model
   later applied sessions instead of deleting history.
 """
 from __future__ import annotations
+import contextlib
 
 import json
 import os
@@ -523,7 +524,7 @@ class MergeEngine:
         Nothing is written to the master; the ledger records a ``failed_constraint``
         session so the attempt is visible in the timeline.
         """
-        try:
+        with contextlib.suppress(Exception):
             from .util import default_operator
 
             _, _, ledger = self._configure_paths(master)
@@ -572,8 +573,6 @@ class MergeEngine:
                 "parent_session_id": None,
             }
             ledger.write_session(session_row, consumed, [], [], [], [], [])
-        except Exception:
-            pass
 
     # ------------------------------------------------------------------
     # Execute
@@ -937,7 +936,7 @@ class MergeEngine:
         status: str,
         reason: str,
     ) -> None:
-        try:
+        with contextlib.suppress(Exception):
             finished = utc_now_iso()
             consumed = []
             for u in plan.units:
@@ -974,9 +973,6 @@ class MergeEngine:
                 "parent_session_id": None,
             }
             ledger.write_session(session_row, consumed, [], [], [], [], [])
-        except Exception:
-            # Failure recording is best effort; the original error still propagates.
-            pass
 
     def _validate_staged(self, staged: Path, master: Path) -> None:
         try:
@@ -1148,7 +1144,8 @@ class MergeEngine:
                         conn.execute(sql)
                     for name, _sql in tables:
                         q = quote_ident(name)
-                        conn.execute("INSERT INTO main.{} SELECT * FROM oma_stage.{}".format(q, q))
+                        # q is the quoted identifier of a table read back from the staged copy.
+                        conn.execute("INSERT INTO main.{} SELECT * FROM oma_stage.{}".format(q, q))  # nosec B608
                     # Carry AUTOINCREMENT counters when present in the staged copy.
                     try:
                         seq_rows = conn.execute("SELECT name, seq FROM oma_stage.sqlite_sequence").fetchall()

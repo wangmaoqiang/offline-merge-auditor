@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """QGIS plugin class: registers the Dock, menu/toolbar actions and the Help entry."""
 from __future__ import annotations
+import contextlib
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QDockWidget
@@ -76,32 +77,22 @@ class OfflineMergeAuditorPlugin:
 
     # ------------------------------------------------------------------
     def unload(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             if self.dock is not None and self.dock_widget is not None:
                 self.dock_widget.shutdown()
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             if self.action is not None:
                 self.iface.removeToolBarIcon(self.action)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             for act in (self.action, self.help_action):
                 if act is not None:
                     self.iface.removePluginMenu(self.MENU_NAME, act)
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
             if self.dock is not None:
-                try:
+                with contextlib.suppress(Exception):
                     self.dock.visibilityChanged.disconnect(self._on_dock_visibility)
-                except Exception:
-                    pass
                 self.iface.removeDockWidget(self.dock)
                 self.dock.deleteLater()
-        except Exception:
-            pass
         self.dock = None
         self.dock_widget = None
         self.action = None

@@ -1,6 +1,6 @@
 # 上传 plugins.qgis.org 检查清单（v1.0.0 正式版）
 
-构建产物：`dist/offline_merge_auditor-1.0.0.zip`（41 个条目，201,053 bytes，SHA-256 `0f54d20c6c7872f8802991fb7a88a8cd70253713ac308728923da45b6f270f29`）。
+构建产物：`dist/offline_merge_auditor-1.0.0.zip`（35 个条目，172,990 bytes，SHA-256 `078f22a5f02fd96f7d0ef77d66e0992468cc16dc6f9224a60c46b3ee04bef871`）。
 上传地址：<https://plugins.qgis.org/plugins/add/>（支持 GitHub / GitLab / Google 账号登录，无需单独注册 OSGeo ID）。
 
 ## 1. 上传前确认
@@ -16,7 +16,7 @@
 
 - [x] zip 根目录为唯一文件夹 `offline_merge_auditor/`，无多余顶层文件。
 - [x] `metadata.txt` 位于根目录，`[general]` 含 `name / email / author / qgisMinimumVersion / qgisMaximumVersion / description / about / version / tracker / repository / category / icon` 等字段；`about` 为单行（`configparser` 与 QGIS 均可解析），包含与 Offline Editing、Mergin Maps/QFieldSync、RecoverLand、GeoLineage、NextGIS Connect、Tissot/LayerDiffViewer 的差异说明，以及 `pygeodiff`/CLI 回退、`silent_break` 启发式“不承诺 100% 召回”、v1 限制与中文说明。
-- [x] `qgisMinimumVersion=3.34`、`qgisMaximumVersion=4.0`、`category=Database`、`experimental=False`、`deprecated=False`、`icon=icon.png`、`supportsQt6=True`。
+- [x] `qgisMinimumVersion=3.34`、`qgisMaximumVersion=4.0`、`category=Database`、`experimental=False`、`deprecated=False`、`icon=icon.png`（`supportsQt6` 已被官方弃用，已移除）。
 - [x] `LICENSE` 无扩展名（MIT，含 pygeodiff 第三方声明），无 `LICENSE.*`。
 - [x] 插件根目录存在 `__init__.py`（`classFactory`）与 `main_plugin.py`；目录名 ASCII 且为合法 Python 标识符。
 - [x] 无 `from PyQt5/PyQt6/PySide... import`，全部经 `qgis.PyQt` 导入；所有 `.py` 可通过编译检查。
@@ -44,3 +44,19 @@
 2. 打开 <https://plugins.qgis.org/plugins/add/>，使用 GitHub 账号登录（点击 GitHub 图标），上传 `dist/offline_merge_auditor-1.0.0.zip`（或创建仓库后通过插件仓库发布流程）。
 3. 上传后检查插件页面：图标、描述、`about` 中文/英文说明、版本、仓库链接正确；等待审核（首次上传会经过人工审核）。
 4. 若审核反馈 `qgisMaximumVersion`、作者信息或第三方依赖问题，按反馈修改 `metadata.txt`、提升版本号、重新打包并再次上传（不要覆盖已发布版本号）。
+
+## 5. 发布进度（2026-12-25 更新）
+
+- [x] 已用 GitHub 账号 `wangmaoqiang` 登录 plugins.qgis.org 并完成站点注册（`https://plugins.qgis.org/accounts/3rdparty/signup/`）。
+- [x] 代码仓库已推送：`https://github.com/wangmaoqiang/offline-merge-auditor`。
+- [x] 插件已上传（Plugin ID **7639**）：`https://plugins.qgis.org/plugins/offline_merge_auditor/`，当前版本 `1.0.0`。
+- [x] 安全扫描通过：Bandit 0、Secrets 0、Warnings 0、Critical 0（仅 2 条 `QLabel` 字符串注解的 Flake8 误报），状态 *Scan completed with informational items*（不被拦截）。
+- [ ] **待邮箱确认**：确认邮件已重发至 `3420251825@qq.com`；在邮箱中点击确认链接，或打开 `https://plugins.qgis.org/plugins/offline_merge_auditor/confirm-email-token/` 输入邮件里的 token。
+- [ ] **待人工审核**：审核通过后插件才会公开可见并可通过 QGIS 插件管理器安装。
+
+### 如后续需要再传新版（1.0.1 等）
+
+1. 同步提升 `offline_merge_auditor/metadata.txt`、`core/version.py`、`__init__.py`、中英文说明书里的版本号；
+2. `python package_plugin.py` → 确认 `Validation: OK`，并确认 `tests/` 未被打进 zip；
+3. 在插件页面 “Add version” 上传新包（或删除旧版本后重新上传，注意已发布版本不可覆盖复用）；
+4. 上传前本地自检：用官方 Bandit 规则集跑一遍发布包，结果须为 0；`metadata.txt` 不得包含 `%`。

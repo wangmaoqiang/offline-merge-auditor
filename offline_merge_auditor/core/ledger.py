@@ -120,7 +120,8 @@ class MergeLedger:
         def insert_many(conn: sqlite3.Connection, table: str, columns: List[str], rows: Sequence[Dict[str, Any]]) -> None:
             if not rows:
                 return
-            sql = "INSERT INTO {} ({}) VALUES ({})".format(
+            # table/columns come from the fixed schema constants of this module.
+            sql = "INSERT INTO {} ({}) VALUES ({})".format(  # nosec B608
                 table, ", ".join(columns), ", ".join("?" for _ in columns)
             )
             conn.executemany(sql, [tuple(r.get(c) for c in columns) for r in rows])

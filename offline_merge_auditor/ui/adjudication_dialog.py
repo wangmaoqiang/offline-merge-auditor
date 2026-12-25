@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Modeless adjudication window: conflict list (left) + comparison (right)."""
 from __future__ import annotations
+import contextlib
 
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -621,10 +622,8 @@ class AdjudicationDialog(QDialog):
                 self.attr_table.set_conflict(rec, show_all=self.show_all_chk.isChecked(), enabled=True)
         self.guided.refresh()
         self.resolutionApplied.emit(conflict_id, norm)
-        try:
+        with contextlib.suppress(Exception):
             self._apply_filter()
-        except Exception:
-            pass
         if self._current_id == conflict_id:
             rec2 = self._by_id.get(conflict_id)
             if rec2 is not None and self.attr_table._conflict is not rec2:

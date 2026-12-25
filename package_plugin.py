@@ -30,7 +30,11 @@ EXCLUDED_DIR_NAMES = {
 }
 EXCLUDED_FILE_NAMES = {".gitignore", ".gitattributes", ".DS_Store", "Thumbs.db"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd", ".part", ".tmp", ".bak", ".orig", ".swp"}
-EXCLUDED_DIR_REL = {"tests/__pycache__"}
+# Directory prefixes (relative to the plugin root) that are kept in the Git
+# repository but never shipped inside the uploadable zip. The test-suite lives
+# under tests/ and is full of `assert` statements, which the plugins.qgis.org
+# Bandit ruleset (B101) treats as a blocking finding for the uploaded package.
+EXCLUDED_DIR_REL = {"tests"}
 
 REQUIRED_FILES = [
     "__init__.py",
@@ -68,6 +72,11 @@ REQUIRED_FILES = [
     "resources/templates/ledger_schema.sql",
     "resources/help/manual_en.html",
     "resources/help/manual_zh.html",
+]
+
+# Present in the development tree (and therefore in the Git repository) but
+# deliberately excluded from the uploadable zip.
+REQUIRED_TEST_FILES = [
     "tests/__init__.py",
     "tests/fixtures/__init__.py",
     "tests/fixtures/gpkg_factory.py",
@@ -84,7 +93,7 @@ REQUIRED_METADATA = [
 _BANNED_IMPORT = re.compile(r"^\s*(?:from|import)\s+(?:PyQt5|PyQt6|PySide2|PySide6)\b", re.MULTILINE)
 _BOUNDARY_KEYWORDS = [
     "Offline Editing", "Mergin", "RecoverLand", "GeoLineage", "NextGIS", "Tissot",
-    "LayerDiffViewer", "pygeodiff", "geodiff", "100%",
+    "LayerDiffViewer", "pygeodiff", "geodiff", "complete recall",
 ]
 
 
@@ -98,7 +107,9 @@ def plugin_version() -> str:
 
 def read_metadata(path: Optional[Path] = None) -> Dict[str, str]:
     target = path or (PLUGIN_DIR / "metadata.txt")
-    parser = configparser.ConfigParser(interpolation=None)
+    # Interpolation ON on purpose: plugins.qgis.org runs the uploaded metadata.txt
+    # through a plain configparser.ConfigParser, so a bare '%' breaks the upload.
+    parser = configparser.ConfigParser()
     parser.optionxform = str  # keep key case exactly as written
     with open(target, "r", encoding="utf-8") as fh:
         parser.read_file(fh)
@@ -110,7 +121,7 @@ def read_metadata(path: Optional[Path] = None) -> Dict[str, str]:
 def validate_sources(plugin_dir: Path = PLUGIN_DIR) -> List[str]:
     """Return a list of human-readable problems; empty means the source tree is valid."""
     problems: List[str] = []
-    for rel in REQUIRED_FILES:
+    for rel in REQUIRED_FILES + REQUIRED_TEST_FILES:
         if not (plugin_dir / rel).is_file():
             problems.append("missing required file: {}".format(rel))
     if not plugin_dir.name.isascii() or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", plugin_dir.name):
@@ -125,6 +136,12 @@ def validate_sources(plugin_dir: Path = PLUGIN_DIR) -> List[str]:
     except Exception as exc:
         problems.append("cannot parse metadata.txt: {}".format(exc))
         meta = {}
+    meta_path = plugin_dir / "metadata.txt"
+    if meta_path.is_file() and "%" in meta_path.read_text(encoding="utf-8"):
+        problems.append(
+            "metadata.txt contains '%' which plugins.qgis.org's ConfigParser rejects; "
+            "reword the text (do not escape it as '%%')"
+        )
     for key in REQUIRED_METADATA:
         if not str(meta.get(key, "")).strip():
             problems.append("metadata.txt: [general] {} is missing or empty".format(key))
@@ -191,8 +208,9 @@ def _excluded(rel: Path) -> bool:
     for part in rel.parts[:-1]:
         if part in EXCLUDED_DIR_NAMES:
             return True
-    if rel.parts and "/".join(rel.parts[:-1]) in EXCLUDED_DIR_REL:
-        return True
+    for i in range(1, len(rel.parts)):
+        if "/".join(rel.parts[:i]) in EXCLUDED_DIR_REL:
+            return True
     if rel.name in EXCLUDED_FILE_NAMES:
         return True
     if rel.suffix.lower() in EXCLUDED_SUFFIXES:
@@ -263,6 +281,8 @@ def validate_zip(zip_path: Path) -> List[str]:
             low = n.lower()
             if any(part in EXCLUDED_DIR_NAMES for part in parts):
                 problems.append("zip contains excluded directory entry: {}".format(n))
+            if any("/".join(parts[:i]) in EXCLUDED_DIR_REL for i in range(1, len(parts))):
+                problems.append("zip contains test-suite files (not shipped): {}".format(n))
             if parts[-1] in EXCLUDED_FILE_NAMES or Path(parts[-1]).suffix.lower() in EXCLUDED_SUFFIXES:
                 problems.append("zip contains excluded file: {}".format(n))
             if n.startswith("/") or "\\" in n or ".." in parts:

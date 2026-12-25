@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Embedded read-only map canvas comparing Base / Ours / Theirs for one conflict."""
 from __future__ import annotations
+import contextlib
 
 import base64
 import tempfile
@@ -138,12 +139,10 @@ class SpatialCompareWidget(QWidget):
     def _make_probe(self, layer_name: str) -> Optional[QgsVectorLayer]:
         if not self._master_path or not Path(self._master_path).is_file():
             return None
-        try:
+        with contextlib.suppress(Exception):
             probe = QgsVectorLayer("{}|layername={}".format(self._master_path, layer_name), "oma_crs_probe", "ogr")
             if probe.isValid():
                 return probe
-        except Exception:
-            pass
         return None
 
     def _probe_for(self, layer_name: str) -> Optional[QgsVectorLayer]:
@@ -156,7 +155,7 @@ class SpatialCompareWidget(QWidget):
         if probe is not None:
             return probe.crs()
         if self._master_path:
-            try:
+            with contextlib.suppress(Exception):
                 import sqlite3
 
                 conn = gpkg_utils.connect_readonly(self._master_path)
@@ -170,8 +169,6 @@ class SpatialCompareWidget(QWidget):
                 crs = QgsCoordinateReferenceSystem()
                 if crs.createFromSrsId(srs_id):
                     return crs
-            except Exception:
-                pass
         return QgsCoordinateReferenceSystem("EPSG:4326")
 
     # -- rendering ---------------------------------------------------------
@@ -179,20 +176,16 @@ class SpatialCompareWidget(QWidget):
         self._clear_markers()
         self.canvas.setLayers([])
         for layer in self._layers:
-            try:
+            with contextlib.suppress(Exception):
                 layer.deleteLater()
-            except Exception:
-                pass
         self._layers = []
         self.legend.hide()
 
     def _clear_markers(self) -> None:
         for marker in self._markers:
-            try:
+            with contextlib.suppress(Exception):
                 self.canvas.scene().removeItem(marker)
                 marker.deleteLater()
-            except Exception:
-                pass
         self._markers = []
 
     def _symbol(self, geom_type: int, hex_color: str, side: str):
@@ -250,10 +243,8 @@ class SpatialCompareWidget(QWidget):
             feat.setAttributes([fid_val])
             layer.dataProvider().addFeatures([feat])
             layer.updateExtents()
-        try:
+        with contextlib.suppress(Exception):
             layer.renderer().setSymbol(self._symbol(int(getattr(probe.geometryType(), "value", probe.geometryType())), color_hex, side))
-        except Exception:
-            pass
         layer.setName(
             {
                 "base": "Base (ancestor)",
@@ -268,10 +259,8 @@ class SpatialCompareWidget(QWidget):
         self._clear_markers()
         self.canvas.setLayers([])
         for old in self._layers:
-            try:
+            with contextlib.suppress(Exception):
                 old.deleteLater()
-            except Exception:
-                pass
         self._layers = []
         if conflict is None:
             self.legend.hide()
@@ -281,10 +270,8 @@ class SpatialCompareWidget(QWidget):
         self.set_context(type("_PlanRef", (), {"master_path": self._master_path})(), conflict.layer_name)
         geom_col = str((conflict.details or {}).get("geom_column") or "geom")
         crs = self._crs_for(conflict.layer_name)
-        try:
+        with contextlib.suppress(Exception):
             self.canvas.setDestinationCrs(crs)
-        except Exception:
-            pass
         built: List[QgsVectorLayer] = []
         for side, hex_color in (("base", COLOR_BASE), ("ours", COLOR_OURS), ("theirs", COLOR_THEIRS)):
             layer = self._build_layer(side, hex_color, conflict, geom_col)
@@ -315,18 +302,16 @@ class SpatialCompareWidget(QWidget):
         has_any = False
         for layer in self._layers:
             try:
-                if layer is None or not layer.isValid():
-                    continue
-                ext = layer.extent()
-                if ext.isEmpty():
-                    continue
-                if not has_any:
-                    rect = QgsRectangle(ext)
-                    has_any = True
-                else:
-                    rect.combineExtentWith(ext)
+                ext = layer.extent() if layer is not None and layer.isValid() else None
             except Exception:
+                ext = None
+            if ext is None or ext.isEmpty():
                 continue
+            if not has_any:
+                rect = QgsRectangle(ext)
+                has_any = True
+            else:
+                rect.combineExtentWith(ext)
         if not has_any:
             self.canvas.refresh()
             return

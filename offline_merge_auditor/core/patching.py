@@ -32,8 +32,9 @@ def row_at(conn: sqlite3.Connection, schema: gpkg_utils.LayerSchema, fid: Any) -
 
 
 def delete_row(conn: sqlite3.Connection, schema: gpkg_utils.LayerSchema, fid: Any) -> int:
+    # Identifiers go through quote_ident(); the fid is bound as a parameter.
     cur = conn.execute(
-        "DELETE FROM {} WHERE {} = ?".format(quote_ident(schema.name), quote_ident(schema.fid_col)),
+        "DELETE FROM {} WHERE {} = ?".format(quote_ident(schema.name), quote_ident(schema.fid_col)),  # nosec B608
         (fid,),
     )
     return cur.rowcount
@@ -47,7 +48,8 @@ def upsert_row(conn: sqlite3.Connection, schema: gpkg_utils.LayerSchema, row: Di
     pk = row.get(schema.fid_col)
     non_pk = [c for c in cols if c != schema.fid_col]
     if non_pk:
-        sql = "UPDATE {} SET {} WHERE {} = ?".format(
+        # Identifiers go through quote_ident(); all values are bound parameters.
+        sql = "UPDATE {} SET {} WHERE {} = ?".format(  # nosec B608
             quote_ident(schema.name),
             ", ".join("{} = ?".format(quote_ident(c)) for c in non_pk),
             quote_ident(schema.fid_col),
@@ -57,7 +59,7 @@ def upsert_row(conn: sqlite3.Connection, schema: gpkg_utils.LayerSchema, row: Di
             return
     try:
         conn.execute(
-            "INSERT INTO {} ({}) VALUES ({})".format(
+            "INSERT INTO {} ({}) VALUES ({})".format(  # nosec B608
                 quote_ident(schema.name),
                 ", ".join(quote_ident(c) for c in cols),
                 ", ".join("?" for _ in cols),
@@ -81,7 +83,8 @@ def set_fields(
     clean = {k: v for k, v in values.items() if k != schema.fid_col and k in schema.column_names}
     if not clean:
         return
-    sql = "UPDATE {} SET {} WHERE {} = ?".format(
+    # Identifiers go through quote_ident(); all values are bound parameters.
+    sql = "UPDATE {} SET {} WHERE {} = ?".format(  # nosec B608
         quote_ident(schema.name),
         ", ".join("{} = ?".format(quote_ident(k)) for k in clean),
         quote_ident(schema.fid_col),
@@ -96,7 +99,8 @@ def set_fields(
 
 
 def _next_fid(conn: sqlite3.Connection, schema: gpkg_utils.LayerSchema) -> int:
-    row = conn.execute("SELECT MAX({}) FROM {}".format(quote_ident(schema.fid_col), quote_ident(schema.name))).fetchone()
+    # Identifiers go through quote_ident(); no user data is interpolated.
+    row = conn.execute("SELECT MAX({}) FROM {}".format(quote_ident(schema.fid_col), quote_ident(schema.name))).fetchone()  # nosec B608
     try:
         current = int(row[0]) if row and row[0] is not None else 0
     except Exception:

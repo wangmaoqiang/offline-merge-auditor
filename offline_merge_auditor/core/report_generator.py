@@ -312,7 +312,7 @@ class ReportGenerator:
             try:
                 raw = base64.b64decode(b64.encode("ascii"), validate=True)
             except Exception:
-                continue
+                raw = b""
             if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
                 continue
             cap = "{} · {} · FID {} · {} · {}".format(

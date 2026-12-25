@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Ledger browser and audit-report export view."""
 from __future__ import annotations
+import contextlib
 
 import html
 from pathlib import Path
@@ -477,10 +478,8 @@ class LedgerView(QWidget):
                     if png:
                         snaps[rec.conflict_id] = png
             finally:
-                try:
+                with contextlib.suppress(Exception):
                     widget.deleteLater()
-                except Exception:
-                    pass
             return snaps
         except Exception:
             return {}

@@ -7,6 +7,7 @@ top-level decision card when a conflict feature is clicked. Every decision goes
 through the same ``resolve(conflict_id, mode, ...)`` callback as the dialog.
 """
 from __future__ import annotations
+import contextlib
 
 import html
 import math
@@ -79,10 +80,8 @@ def _rgba(hex_color: str, alpha: int) -> str:
 
 def _event_global_pos(event) -> QPoint:
     if hasattr(event, "globalPos"):
-        try:
+        with contextlib.suppress(Exception):
             return event.globalPos()
-        except Exception:
-            pass
     try:
         return event.globalPosition().toPoint()
     except Exception:
@@ -135,10 +134,8 @@ class MergeAdjudicationMapTool(QgsMapTool):
         self._active = True
         self._orig_layers = list(self.canvas.layers())
         self._probes = {}
-        try:
+        with contextlib.suppress(Exception):
             self.canvas.setCursor(enum(Qt, "CursorShape", "CrossCursor"))
-        except Exception:
-            pass
         try:
             self._extent_hook = self.canvas.extentsChanged.connect(self._on_extents_changed)
         except Exception:
@@ -151,29 +148,21 @@ class MergeAdjudicationMapTool(QgsMapTool):
         self._active = False
         self._hide_card()
         if self._context_bar is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._context_bar.hide()
                 self._context_bar.deleteLater()
-            except Exception:
-                pass
             self._context_bar = None
             self._context_label = None
         self._remove_overlays()
-        try:
-            self.canvas.setLayers([l for l in self._orig_layers if l is not None])
-        except Exception:
-            pass
-        try:
+        with contextlib.suppress(Exception):
+            self.canvas.setLayers([lyr for lyr in self._orig_layers if lyr is not None])
+        with contextlib.suppress(Exception):
             if self._extent_hook is not None:
                 self.canvas.extentsChanged.disconnect(self._extent_hook)
-        except Exception:
-            pass
         self._extent_hook = None
         self._probes = {}
-        try:
+        with contextlib.suppress(Exception):
             self.canvas.unsetCursor()
-        except Exception:
-            pass
         super().deactivate()
 
     def is_active(self) -> bool:
@@ -270,10 +259,8 @@ class MergeAdjudicationMapTool(QgsMapTool):
 
     def _remove_overlays(self) -> None:
         for layer in self._overlays:
-            try:
+            with contextlib.suppress(Exception):
                 layer.deleteLater()
-            except Exception:
-                pass
         self._overlays = []
         self._hit_layers = []
 
@@ -284,10 +271,8 @@ class MergeAdjudicationMapTool(QgsMapTool):
         self._remove_overlays()
         conflicts = self._conflicts()
         if not conflicts:
-            try:
-                self.canvas.setLayers([l for l in self._orig_layers if l is not None])
-            except Exception:
-                pass
+            with contextlib.suppress(Exception):
+                self.canvas.setLayers([lyr for lyr in self._orig_layers if lyr is not None])
             self._update_context_label()
             return
         canvas_crs = self.canvas.mapSettings().destinationCrs()
@@ -322,19 +307,18 @@ class MergeAdjudicationMapTool(QgsMapTool):
                 try:
                     if xform is not None:
                         geom.transform(xform)
-                    if geom.isEmpty():
-                        continue
+                    usable = not geom.isEmpty()
                 except Exception:
+                    usable = False
+                if not usable:
                     continue
                 if resolved and side == "base":
                     continue
                 style = "resolved" if resolved else side
                 grouped.setdefault((conflict.layer_name, style), []).append((conflict, side, QgsGeometry(geom)))
         if not grouped:
-            try:
-                self.canvas.setLayers([l for l in self._orig_layers if l is not None])
-            except Exception:
-                pass
+            with contextlib.suppress(Exception):
+                self.canvas.setLayers([lyr for lyr in self._orig_layers if lyr is not None])
             self._update_context_label()
             return
         # Draw order: base, ours, theirs, resolved.
@@ -355,12 +339,10 @@ class MergeAdjudicationMapTool(QgsMapTool):
             )
             if layer is None:
                 continue
-            try:
+            with contextlib.suppress(Exception):
                 layer.renderer().setSymbol(
                     self._overlay_symbol(style, int(getattr(probe.geometryType(), "value", probe.geometryType())))
                 )
-            except Exception:
-                pass
             feats = []
             for conflict, _side, geom in items:
                 feat = QgsFeature(layer.fields())
@@ -374,10 +356,8 @@ class MergeAdjudicationMapTool(QgsMapTool):
             hit_meta.append((style, layer))
         self._overlays = built
         self._hit_layers = hit_meta
-        try:
-            self.canvas.setLayers([l for l in self._orig_layers if l is not None] + built)
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            self.canvas.setLayers([lyr for lyr in self._orig_layers if lyr is not None] + built)
         if self._context_bar is not None:
             self._context_bar.raise_()
         self._update_context_label()
@@ -473,7 +453,7 @@ class MergeAdjudicationMapTool(QgsMapTool):
                 try:
                     feats = list(layer.getFeatures())
                 except Exception:
-                    continue
+                    feats = []
                 for feat in feats:
                     geom = feat.geometry()
                     if geom is None or geom.isNull():
@@ -491,11 +471,9 @@ class MergeAdjudicationMapTool(QgsMapTool):
     def canvasPressEvent(self, event) -> None:
         if not self._active:
             return
-        try:
+        with contextlib.suppress(Exception):
             if event.button() != enum(Qt, "MouseButton", "LeftButton"):
                 return
-        except Exception:
-            pass
         cid = self._hit_test(event.pos())
         if cid:
             self.set_current_conflict(cid)
@@ -523,11 +501,9 @@ class MergeAdjudicationMapTool(QgsMapTool):
     # ------------------------------------------------------------------
     def _hide_card(self) -> None:
         if self._card is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._card.hide()
                 self._card.deleteLater()
-            except Exception:
-                pass
         self._card = None
         self._card_cid = None
 
@@ -587,11 +563,9 @@ class MergeAdjudicationMapTool(QgsMapTool):
             if g is None or g.isNull():
                 return set()
             out = set()
-            try:
+            with contextlib.suppress(Exception):
                 for v in g.vertices():
                     out.add((round(v.x(), 7), round(v.y(), 7)))
-            except Exception:
-                pass
             return out
 
         vo, vt = vertices(ours), vertices(theirs)
@@ -738,12 +712,10 @@ class MergeAdjudicationMapTool(QgsMapTool):
             root.addLayout(btn_row)
 
         self._position_card(card, global_pos)
-        try:
+        with contextlib.suppress(Exception):
             card.show()
             card.raise_()
             card.activateWindow()
-        except Exception:
-            pass
 
     def _position_card(self, card: QFrame, global_pos: QPoint) -> None:
         card.adjustSize()
