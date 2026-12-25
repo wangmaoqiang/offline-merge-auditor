@@ -1,0 +1,19 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*.part
+
+# Test and build artifacts
+.pytest_cache/
+dist/
+_scratch/
+.workbuddy/
+
+# QGIS plugin runtime data
+.offline_merge_auditor/
+*.gpkg
+*.gpkg-diff
+*.gpkg-base
+*.sqlite
+*.db
+*.log

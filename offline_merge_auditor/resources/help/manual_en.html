@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Offline Merge Auditor — Manual (English)</title>
+</head>
+<body style="font-family: 'Segoe UI', 'Noto Sans', Arial, sans-serif; font-size: 13px; color: #1c2833;">
+
+<table width="100%" cellpadding="10" cellspacing="0" style="background-color: #123b5c;">
+<tr><td>
+<div style="font-size: 20px; font-weight: 700; color: #ffffff;">Offline Merge Auditor</div>
+<div style="font-size: 13px; color: #cfe3f3;">Auditable, explainable and reversible merging of offline-edited GeoPackages back into a master GeoPackage.</div>
+<div style="font-size: 11px; color: #9fc4e0;">Version 1.0.0 &nbsp;·&nbsp; Works fully offline &nbsp;·&nbsp; GeoPackage (v1) only</div>
+</td></tr>
+</table>
+
+<p style="color: #5b6b7b; font-size: 12px;">
+<b>Contents</b> &nbsp;
+<a href="#what-is">1. What it is</a> &nbsp;|&nbsp;
+<a href="#boundary">2. What it is not</a> &nbsp;|&nbsp;
+<a href="#quickstart">3. Quick start</a> &nbsp;|&nbsp;
+<a href="#workflow">4. The five Dock states</a> &nbsp;|&nbsp;
+<a href="#changesets">5. Changesets &amp; fingerprints</a> &nbsp;|&nbsp;
+<a href="#conflicts">6. Conflict types</a> &nbsp;|&nbsp;
+<a href="#adjudicate">7. Adjudicating</a> &nbsp;|&nbsp;
+<a href="#canvas">8. Canvas mode</a> &nbsp;|&nbsp;
+<a href="#batch">9. Batch rules</a> &nbsp;|&nbsp;
+<a href="#guided">10. Guided mode</a> &nbsp;|&nbsp;
+<a href="#execute">11. Execution &amp; backup</a> &nbsp;|&nbsp;
+<a href="#timeline">12. Timeline, rollback &amp; deferred items</a> &nbsp;|&nbsp;
+<a href="#impact">13. Post-merge impact layer</a> &nbsp;|&nbsp;
+<a href="#reports">14. Audit reports</a> &nbsp;|&nbsp;
+<a href="#ledger">15. Merge ledger tables</a> &nbsp;|&nbsp;
+<a href="#security">16. Security &amp; safety model</a> &nbsp;|&nbsp;
+<a href="#backend">17. Requirements &amp; troubleshooting</a> &nbsp;|&nbsp;
+<a href="#faq">18. FAQ</a>
+</p>
+<hr/>
+
+<a name="what-is"></a>
+<h2 style="color: #123b5c;">1. What Offline Merge Auditor is</h2>
+<p><b>Offline Merge Auditor</b> is the <i>receiving end</i> of offline field editing. Field teams edit copies of a GeoPackage on laptops or tablets. When those copies come back, this plugin replays every offline changeset against the master GeoPackage, detects conflicts, lets a person decide each conflict with full context, and then applies the decision as one atomic, audited, reversible merge session.</p>
+<p>It complements tools that perform data collection, export or mobile editing: those tools move data out to the field; Offline Merge Auditor brings it back <b>safely, explainably and traceably</b>.</p>
+<ul>
+<li><b>Safe</b> — nothing is written to the master until all changesets replay cleanly, constraints are validated, and a named backup is created first.</li>
+<li><b>Explainable</b> — every conflict carries Base / Ours / Theirs values, a plain-language summary, a severity, and an impact preview before you decide.</li>
+<li><b>Traceable</b> — every session, decision, rule, applied operation and deferred item is written to <code>merge_ledger.sqlite</code> and exportable as an HTML, JSON or SQLite audit report.</li>
+</ul>
+
+<a name="boundary"></a>
+<h2 style="color: #123b5c;">2. What it is not (scope &amp; boundaries)</h2>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Related tool</th><th align="left">Difference from Offline Merge Auditor</th></tr>
+<tr><td>Offline Editing (core plugin)</td><td>Copies layers to a working database and overwrites the original when synchronising; it does not detect conflicts (see QGIS issue #15208). Offline Merge Auditor never overwrites silently: it classifies conflicts, requires decisions or explicit deferral, and records everything.</td></tr>
+<tr><td>Mergin Maps / QFieldSync</td><td>Cloud-synchronised collaborative editing ecosystems. Offline Merge Auditor is for file-based GeoPackage copies, works with no server or account, and produces a local audit trail.</td></tr>
+<tr><td>RecoverLand</td><td>Post-disaster land/property rehabilitation data collection. Offline Merge Auditor is a generic GeoPackage merge and audit tool for any sector.</td></tr>
+<tr><td>GeoLineage</td><td>Tracks data lineage of layers in a project. Offline Merge Auditor records the provenance of a specific merge session (who decided what, from which changeset, with which backup) inside a ledger and reports.</td></tr>
+<tr><td>NextGIS Connect</td><td>Exchange with the NextGIS Web platform. Offline Merge Auditor is vendor-neutral and works only on local GeoPackage files.</td></tr>
+<tr><td>Tissot / LayerDiffViewer</td><td>Visual diff viewers for layer geometries/attributes. Offline Merge Auditor adds a full merge pipeline: changeset detection, three-way rebase, typed conflict classification, adjudication, atomic execution, rollback and reports.</td></tr>
+</table>
+<p><b>Not in version 1.0.0:</b> PostGIS or other database backends; automatic geometric merging of geometry conflicts; per-operation undo (undo works on whole merge sessions); real-time multi-user collaboration; formats other than GeoPackage; mobile or export tooling.</p>
+
+<a name="quickstart"></a>
+<h2 style="color: #123b5c;">3. Quick start</h2>
+<ol>
+<li><b>Create a changeset</b> (or receive one). In the Dock click <i>Create changeset from offline edits…</i>, choose the master GeoPackage and the edited offline copy, give a source ID (for example <code>surveyor_A_tablet</code>) and a label. The plugin writes <code>changeset_&lt;source&gt;_&lt;timestamp&gt;.gpkg-diff</code> plus a <code>.meta.json</code>, and stores a Base snapshot in <code>.offline_merge_auditor/snapshots/</code> next to the master.</li>
+<li><b>Select the master GeoPackage</b> in the Dock. Add one or more changesets (files, metadata files, or a folder). Pick the order carefully: changesets are replayed one after another on top of the master.</li>
+<li><b>Run preflight</b> (<i>Analyze merge</i>). The plugin compares each changeset's Base fingerprint with the current master: unchanged Base → fast <b>two-way</b> merge; changed Base → <b>three-way</b> merge with Base snapshot, Theirs (master) and Ours (offline copy).</li>
+<li><b>Review conflicts</b>. Open the adjudication window, use guided mode, the canvas mini card or batch rules. Every conflict needs a decision — or leave it as <i>Defer</i>.</li>
+<li><b>Execute</b>. Confirm the summary. A backup <code>master_backup_&lt;timestamp&gt;.gpkg</code> is always created, the merged result replaces the master atomically, and the session is written to the ledger.</li>
+<li><b>Export</b> an HTML / JSON / SQLite audit report from the <i>Ledger &amp; reports</i> tab, or open <i>Timeline &amp; rollback</i> to undo a session or pick up a deferred item later.</li>
+</ol>
+
+<a name="workflow"></a>
+<h2 style="color: #123b5c;">4. The Dock and its five states</h2>
+<p>The Dock follows a strict state machine. Each state shows only what is valid to do next; buttons for later states stay disabled.</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">State</th><th align="left">What happens</th><th align="left">What you can do</th></tr>
+<tr><td><b>EMPTY</b></td><td>No master or no changesets selected yet. A backend status banner appears if the diff engine is unavailable.</td><td>Select master, add changesets, create a changeset, open Help.</td></tr>
+<tr><td><b>PRECHECK</b></td><td>Changesets are queued. Each one is pre-inspected: source, layers, operation counts (insert / attribute update / geometry update / delete), human summary, Base fingerprint match, and the merge mode it will use.</td><td>Review the precheck cards, remove or add changesets, start analysis.</td></tr>
+<tr><td><b>ANALYSIS</b></td><td>A background task replays all changesets on temporary copies, rebases conflicts, and classifies them. The master is never touched.</td><td>Wait (or cancel and return to precheck).</td></tr>
+<tr><td><b>ADJUDICATING</b></td><td>Conflicts are presented in the summary and in the adjudication window. Sub-states: <b>CANVAS_MODE</b> (click features on the canvas to get a mini card) and <b>BATCH_RULES</b> (collapsible rule builder).</td><td>Decide conflicts, defer them, or merge only the conflict-free items. Progress reads “Adjudicated x / y”.</td></tr>
+<tr><td><b>EXECUTING</b></td><td>The merge is computed again from scratch on a staging copy with your decisions, validated, backed up and swapped in atomically; the ledger session is written.</td><td>Wait for the result.</td></tr>
+<tr><td><b>DONE</b></td><td>Result card with counts, session ID, master and backup paths, and a clickable notification “Merge complete: N automatic + M adjudicated. Click to open the merge ledger.”</td><td>Open ledger &amp; reports, export reports, toggle the impact layer, start a new merge. A rolled-back session shows the <b>ROLLED_BACK</b> note in the timeline.</td></tr>
+</table>
+
+<a name="changesets"></a>
+<h2 style="color: #123b5c;">5. Changesets, Base snapshots and fingerprints</h2>
+<p>A changeset consists of two files:</p>
+<ul>
+<li><b><code>*.gpkg-diff</code></b> — the executable change file computed by <code>pygeodiff</code> (or the <code>geodiff</code> command line tool).</li>
+<li><b><code>*.meta.json</code></b> — human-readable metadata written by the plugin: <code>schema_version</code>, <code>source_id</code>, <code>source_label</code>, <code>created_at</code>, <code>base_fingerprint</code> (<code>sha256</code>, <code>feature_counts</code>, <code>snapshot_time</code>), per-layer <code>operations</code> counts, bounding box and <code>human_summary</code>, optional <code>spatial_hint</code>, and the <code>geodiff_binary</code> filename.</li>
+</ul>
+<p><b>Base fingerprint</b> — the SHA-256 hash of the whole master GeoPackage plus per-layer feature counts at the time the changeset was created.</p>
+<p><b>Merge modes</b>:</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Mode</th><th align="left">When</th><th align="left">How</th></tr>
+<tr><td><b>Two-way</b></td><td>Base fingerprint matches the current master (the master has not changed since the copy was taken).</td><td>The changeset is applied directly to the master copy. No conflicts are possible from the rebase; only constraint errors can stop it.</td></tr>
+<tr><td><b>Three-way</b></td><td>Base fingerprint differs (the master changed after the copy was taken).</td><td>The plugin restores the exact Base snapshot, computes Theirs changes (master vs Base), and runs a geodiff <i>rebase</i> of Base → Theirs → Ours. Conflicts are collected and classified. The precheck card is framed in orange with “→ three-way merge mode”.</td></tr>
+</table>
+<p><b>Missing metadata:</b> if a <code>.gpkg-diff</code> has no <code>.meta.json</code>, the plugin still accepts it, but degrades it to two-way mode with an explicit warning and derives the source ID from the filename. It never guesses a Base snapshot. If a three-way merge is needed but the Base snapshot is missing or its hash does not match, analysis stops with a clear error (<code>BASE_SNAPSHOT_MISSING</code>).</p>
+<p><b>Multiple changesets</b> are replayed in order: each one is evaluated against the result of the previous one. Later changesets see earlier ones as part of “Theirs”.</p>
+
+<a name="conflicts"></a>
+<h2 style="color: #123b5c;">6. Conflict types and what they mean</h2>
+<p>In every conflict: <b>Base</b> = the master when the offline copy was taken; <b>Ours</b> = the offline replica's changes; <b>Theirs</b> = the master at merge time.</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Type</th><th align="left">Severity</th><th align="left">Detected by</th><th align="left">Meaning</th><th align="left">Allowed decisions</th></tr>
+<tr><td><b>Attribute conflict</b> (<code>attr</code>)</td><td>high</td><td>geodiff rebase + classifier</td><td>Both sides changed the same attribute field(s) to different values.</td><td>Adopt ours, Adopt theirs, Manual value…, Defer</td></tr>
+<tr><td><b>Geometry conflict</b> (<code>geom</code>)</td><td>high</td><td>geodiff rebase + classifier</td><td>Both sides edited the geometry of the same feature (different WKB).</td><td>Adopt ours, Adopt theirs, Defer (v1 never merges geometry automatically)</td></tr>
+<tr><td><b>Delete / edit conflict</b> (<code>delete_edit</code>)</td><td>high</td><td>Semantic classifier (geodiff reports no conflict here)</td><td>One side deleted a feature while the other edited it.</td><td>Adopt ours, Adopt theirs, Defer — button labels state which side deletes and which keeps the edit</td></tr>
+<tr><td><b>Concurrent insert</b> (<code>concurrent_insert</code>)</td><td>medium</td><td>Semantic classifier (geodiff silently renumbers)</td><td>Both sides inserted a new feature with the same FID, or with overlapping bounding boxes.</td><td>Keep both (ours may be renumbered), Adopt ours, Adopt theirs, Defer</td></tr>
+<tr><td><b>Possible silent break</b> (<code>silent_break</code>)</td><td>medium</td><td>Heuristic classifier</td><td>One side deleted a feature that the other side may still reference through a field that <i>looks like</i> a reference.</td><td>Acknowledge &amp; keep, Defer — no data is changed</td></tr>
+</table>
+<div style="background-color: #fff6e5; border-left: 4px solid #e67e22; padding: 8px 10px;">
+<b>About silent breaks — heuristic warning only.</b> The classifier scans changed values of fields whose names follow reference conventions (<code>fid</code>, <code>*_id</code>, <code>*_fid</code>, <code>parent</code>, <code>*_ref</code>, <code>ref</code>), ignoring the feature's own primary key. It does not inspect declared foreign keys or topology, and it does not promise 100% recall. A silent break is a prompt to check, not a proven dangling reference. Acknowledging it records that you checked; no data is modified.
+</div>
+
+<a name="adjudicate"></a>
+<h2 style="color: #123b5c;">7. Adjudicating conflicts in the window</h2>
+<p>The adjudication window is non-modal: you can keep it open while working on the canvas. Nothing is applied to the master until you confirm execution on the Dock.</p>
+<ul>
+<li><b>Left list</b> — all conflicts with a status mark (✓ resolved, ▲ high severity unresolved, • other unresolved). Filter with <i>Show: All / Unresolved / High severity / Deferred</i>. Resolved items show their decision.</li>
+<li><b>Right panel — detail view</b> — title with layer, FID and type; chips for severity, type and source; plain-language summary; <b>spatial comparison</b> (Base grey, Ours blue, Theirs orange, auto-zoomed to the conflict, “Zoom to conflict” button); <b>attribute diff table</b> (Field | Base | Ours | Theirs).</li>
+<li><b>Attribute diff table</b> — only fields that differ are listed by default; tick <i>Show all fields</i> to see every column. Click an Ours or Theirs value to choose it; the selected cell is highlighted, the other side is dimmed. <code>Ctrl+Enter</code> (or <code>Ctrl+Return</code>) adopts the highlighted side.</li>
+<li><b>Action bar</b> — <i>Adopt ours</i>, <i>Adopt theirs</i>, <i>Defer</i>, plus <i>Manual value…</i> for attribute conflicts and <i>Keep both</i> / <i>Acknowledge &amp; keep</i> where applicable. Hovering a button shows an <b>impact preview</b>: what will be written, and what will <i>not</i> be written (dropped changes are still recorded in the ledger and kept in the backup).</li>
+<li><b>Batch selection</b> — select several rows (Ctrl/Shift, or Ctrl+A for everything in the current filter), right-click for <i>Adopt ours</i> / <i>Adopt theirs</i> / <i>Defer</i> / <i>Mark selected for field verification</i>.</li>
+<li><b>Close</b> — hides the window; recorded decisions are kept. Conflicts you never decided become <i>deferred</i> when you execute.</li>
+<li><b>Help</b> — opens this manual.</li>
+</ul>
+<p><b>What each decision does</b></p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Decision</th><th align="left">Effect on the master</th></tr>
+<tr><td><b>Adopt ours</b></td><td>The offline replica's value / row state is written. Theirs' conflicting change is not written, is recorded in the ledger and remains available in the backup.</td></tr>
+<tr><td><b>Adopt theirs</b></td><td>The master's value / row state is kept. Ours' conflicting change is recorded as not adopted.</td></tr>
+<tr><td><b>Manual value…</b></td><td>For attribute conflicts: you type a value for each conflicting field (the prompt shows ours and theirs; type <code>NULL</code> for an empty value).</td></tr>
+<tr><td><b>Defer</b></td><td>The disputed change is <b>not</b> written; the master keeps its current (theirs) state for that conflict, and the item is queued in <code>deferred_items</code> for an audited follow-up.</td></tr>
+<tr><td><b>Keep both</b> (concurrent insert)</td><td>Both inserted features stay; ours may be renumbered to a free FID and the renumbering is recorded.</td></tr>
+<tr><td><b>Acknowledge &amp; keep</b> (silent break)</td><td>Records that the warning was checked. No data changes.</td></tr>
+</table>
+
+<a name="canvas"></a>
+<h2 style="color: #123b5c;">8. Canvas mode (mini card)</h2>
+<p>In the ADJUDICATING state turn on <i>Adjudicate on canvas</i>. A full-screen map tool activates: all conflicts are drawn as overlays on the canvas (Base grey dashed, Ours blue, Theirs orange, resolved green), a small context bar at the top-left shows <i>Conflict i/n · layer · FID · type</i> with ‹ › navigation, and the tool follows your map extent.</p>
+<p>Left-click a conflict feature to open the <b>mini card</b> next to the pointer. The card shows the layer/FID/type, for geometry conflicts the number of differing vertices and the area difference, the relevant values, and buttons. Keyboard shortcuts on the card:</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Key</th><th align="left">Decision</th></tr>
+<tr><td><b>1</b></td><td>Adopt ours</td></tr>
+<tr><td><b>2</b></td><td>Adopt theirs</td></tr>
+<tr><td><b>3</b></td><td>Keep both (concurrent insert only)</td></tr>
+<tr><td><b>0</b></td><td>Defer</td></tr>
+<tr><td><b>D</b></td><td>Open full details in the adjudication window</td></tr>
+<tr><td><b>Esc</b></td><td>Hide the mini card</td></tr>
+</table>
+<p>Mini-card decisions go through the same single adjudication callback as the window, are marked with method <code>mini_card</code>, and immediately update the list, counts and overlays. Turn the tool off (or switch Dock away from adjudication) to restore your original layer set and map tool.</p>
+
+<a name="batch"></a>
+<h2 style="color: #123b5c;">9. Batch rules</h2>
+<p>The collapsible <i>Batch rules — resolve many conflicts by rule</i> panel lets you resolve many conflicts at once. A rule is built from:</p>
+<ul>
+<li><b>Type</b> — which conflict type the rule targets (only types present are listed).</li>
+<li><b>Field</b> (attribute conflicts only) — a specific field or <i>(any field)</i>.</li>
+<li><b>Ours is / Theirs is</b> (attribute conflicts only) — optional value conditions, compared as displayed text, case-sensitive. Blank = any value.</li>
+<li><b>Action</b> — only actions valid for that type.</li>
+</ul>
+<p><b>Preview is mandatory.</b> Click <i>Preview matching items</i>: matching conflicts are highlighted in the conflict list and on the canvas and counted. Only then does <i>Apply rule</i> become enabled. Changing any criterion invalidates the preview. Applying a rule resolves the previewed conflicts with resolution <code>rule:&lt;rule_id&gt;</code> and the real action recorded separately, marks their method as <code>batch_rule</code>, and stores the rule definition and matched count in the <code>batch_rules</code> table. Rules never touch conflicts outside the previewed set.</p>
+
+<a name="guided"></a>
+<h2 style="color: #123b5c;">10. Guided mode</h2>
+<p>Tick <i>Guided descriptions</i> in the adjudication window header (or enable it from the Dock). Instead of the raw table, the right panel shows a step-by-step walkthrough:</p>
+<ul>
+<li>A summary of what differs and the suggested order: delete/edit and concurrent inserts first, then geometry, then attributes, and finally silent-break warnings.</li>
+<li>One card per conflict with a plain-language story (who did what, with values highlighted) and option buttons that spell out the consequence of each choice. Progress dots show resolved (green), current (blue) and unresolved items.</li>
+<li>Use <i>Previous</i> / <i>Next</i> to move through the steps; the last step's <i>Finish guide</i> returns to the conflict list.</li>
+<li>For attribute conflicts, <i>Enter a manual value in the detailed view…</i> jumps straight to the detail view and opens the manual value prompt.</li>
+</ul>
+<p>Guided choices call the same adjudication method as every other view, so you can mix guided, detail, canvas and batch rule decisions freely. Nothing is applied until you confirm execution on the Dock.</p>
+
+<a name="execute"></a>
+<h2 style="color: #123b5c;">11. Executing a merge — atomic, backed up, stale-checked</h2>
+<p>When you click <i>Review &amp; execute…</i> (or <i>Merge conflict-free items only</i>) the plugin shows a confirmation summary: the master path, the backup that will be created, and the counts of automatic operations, adjudicated conflicts and deferred items. After you confirm:</p>
+<ol>
+<li>The master fingerprint is compared with the fingerprint captured during analysis. If the master changed in the meantime, execution stops with <code>EXECUTION_STALE</code> (“run the analysis again”) and nothing is written.</li>
+<li>All changesets are replayed <b>from scratch</b> on a staging copy of the master, the rebase and classification are repeated, and your decisions are patched onto the staging copy. Your decisions are never trusted blindly against a changed world.</li>
+<li>The staging copy is validated as a GeoPackage (<code>PRAGMA quick_check</code>, GeoPackage metadata) and checked with <code>PRAGMA foreign_key_check</code>. New constraint violations abort with <code>CONSTRAINT_CONFLICT</code>; declined SQLite constraint errors (for example UNIQUE) mark the session <code>failed_constraint</code> and the master is left untouched — no half-written master.</li>
+<li>The actually applied operations are computed with a fresh diff between the original master and the staging copy. Only operations that really changed are counted and recorded.</li>
+<li>A <b>mandatory backup</b> is written next to the master as <code>master_backup_&lt;YYYYMMDD_HHMMSS&gt;.gpkg</code> (a numeric suffix is added if the name exists), verified by re-reading its SHA-256.</li>
+<li>The staging copy is moved into place atomically (written to a temporary file in the master folder, then renamed over the master).</li>
+<li>The complete session is written to <code>merge_ledger.sqlite</code> in a single transaction; the backup’s SHA-256 and the master's final fingerprint are stored in the session row.</li>
+</ol>
+<p><b>If the ledger cannot be written</b>, the master is restored from the backup and the error <code>LEDGER_ERROR</code> is reported; if that restoration itself fails, the message includes the backup path and is marked non-recoverable. Every failure path records a <code>failed</code> or <code>failed_constraint</code> session for audit, without backups or applied operations.</p>
+
+<a name="timeline"></a>
+<h2 style="color: #123b5c;">12. Timeline, session rollback and deferred items</h2>
+<p>The <i>Timeline &amp; rollback</i> tab lists every merge session for the current master's ledger, newest first: date, session ID, merge mode, changeset count, automatic + adjudicated operations, and status. Rolled-back sessions stay in the list with an empty grey marker.</p>
+<p><b>Session-level rollback</b> (not per-operation):</p>
+<ul>
+<li>Press <i>Undo this session…</i>. The plugin explains: “Undo will restore the master to the state before &lt;time&gt;; later sessions will be marked as ‘based on rolled-back state’ and must be re-merged.”</li>
+<li>It verifies that the recorded backup is in the master folder, has the expected name prefix and extension, and that its SHA-256 matches the ledger. A tampered, moved or missing backup is refused.</li>
+<li>If the master changed after the session was applied (its fingerprint no longer matches <code>master_fingerprint_after</code>), a normal rollback is refused with <code>ROLLBACK_STALE</code>. You may then choose a <b>forced rollback</b>, which first creates a safety backup <code>master_before_rollback_&lt;timestamp&gt;.gpkg</code> of the current master.</li>
+<li>The backup is restored atomically; the session becomes <code>rolled_back</code>; every later applied session on the same master becomes <code>invalidated</code> (“Based on rolled-back session …; re-merge required.”). Records are never deleted. The Dock shows the <b>ROLLED_BACK</b> sub-state.</li>
+</ul>
+<p><b>Deferred items — global view.</b> The same tab lists all deferred items across sessions: layer, FID, type, reason, source session, and whether they were already resolved. For an open item press <i>Pick up…</i>:</p>
+<ul>
+<li>A single-conflict adjudication window opens with the original Base / Ours / Theirs values. You decide it exactly like a normal conflict; <b>Apply to master…</b> resolves it as its own new merge session (mode <code>deferred_resolution</code>, parent session recorded, method <code>deferred_pickup</code>).</li>
+<li>Before applying, the plugin checks that the conflict is <b>still valid</b> against the current master (the values it was deferred against must not have drifted); otherwise it stops with <code>DEFERRED_STALE</code> and asks you to merge afresh.</li>
+<li>The new session is staged, backed up and audited exactly like a normal merge; in the same ledger transaction the original deferred item is marked with <code>resolved_in_session</code> and <code>picked_up_at</code>. A silent-break item is resolved as an acknowledgement with no data change (and no backup needed).</li>
+</ul>
+
+<a name="impact"></a>
+<h2 style="color: #123b5c;">13. Post-merge impact layer</h2>
+<p>After a successful merge the Dock offers <i>Show post-merge impact layer</i> (on by default). The plugin adds a group <i>Offline Merge Auditor — Impact</i> to the project layer tree with one memory layer per affected layer, showing the features that changed in this session: <b>green</b> for inserted or modified features, <b>grey</b> for deleted features (geometry taken from the backup). Toggle the checkbox off to remove the group. The impact layers are for visual review only; they contain no edits and are not saved into the GeoPackage.</p>
+
+<a name="reports"></a>
+<h2 style="color: #123b5c;">14. Audit reports</h2>
+<p>From <i>Ledger &amp; reports</i> (or the DONE card) you can export:</p>
+<ul>
+<li><b>HTML report</b> — a single self-contained file: session header (status, operator, mode, counts, master, backup and SHA-256, ledger SHA-256), changesets consumed, adjudication record table with Base / Ours / Theirs / resolution / resolver / note, optional spatial snapshots embedded as base64 PNG, applied operations, deferred items and batch rules. All text is HTML-escaped; a strict Content-Security-Policy meta tag restricts the page to inline styles and data-URI images only.</li>
+<li><b>JSON report</b> — the full session bundle (tables plus decoded conflict values) for integration with other systems.</li>
+<li><b>SQLite ledger</b> — a consistent copy of <code>merge_ledger.sqlite</code> (all sessions) made with SQLite's backup API, suitable for archival.</li>
+</ul>
+
+<a name="ledger"></a>
+<h2 style="color: #123b5c;">15. What is inside merge_ledger.sqlite</h2>
+<p>The ledger lives at <code>&lt;master folder&gt;/.offline_merge_auditor/merge_ledger.sqlite</code>. Base snapshots are kept in <code>.offline_merge_auditor/snapshots/</code>, archived consumed changesets in <code>.offline_merge_auditor/archive/&lt;session_id&gt;/</code>, and temporary working copies in <code>.offline_merge_auditor/tmp/</code> (stale working folders older than 7 days are cleaned up automatically).</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Table</th><th align="left">Contents</th></tr>
+<tr><td><code>merge_sessions</code></td><td>One row per session: id, start/finish time, operator, base fingerprint, final master fingerprint, merge mode, status (<code>applied</code>, <code>rolled_back</code>, <code>invalidated</code>, <code>failed</code>, <code>failed_constraint</code>), rollback reason, master path, backup path and SHA-256, counts, parent session for deferred follow-ups.</td></tr>
+<tr><td><code>changesets_consumed</code></td><td>Changesets merged in the session, with source, merge mode, operation counts, fingerprint match flag, file name and metadata path.</td></tr>
+<tr><td><code>conflicts</code></td><td>Every conflict with Base / Ours / Theirs values, fields, details, severity, source label, resolution (including <code>rule:&lt;id&gt;</code>), effective action, resolver and note.</td></tr>
+<tr><td><code>applied_operations</code></td><td>Operations actually applied to the master (layer, FID, <code>insert</code> / <code>update_attr</code> / <code>update_geom</code> / <code>delete</code>).</td></tr>
+<tr><td><code>deferred_items</code></td><td>Conflicts left for later, with reason, revisit note, archive path and, once picked up, the resolving session and timestamp.</td></tr>
+<tr><td><code>batch_rules</code></td><td>Rule definitions applied in the session: type, field, condition JSON, action, matched count.</td></tr>
+<tr><td><code>canvas_adjudications</code></td><td>How each decision was made: <code>mini_card</code>, <code>detail_dialog</code>, <code>batch_rule</code> or <code>deferred_pickup</code>.</td></tr>
+</table>
+<p>JSON columns encode binary geometry as <code>{"__oma_bytes_b64__": "…", "size": n}</code> and restore it transparently.</p>
+
+<a name="security"></a>
+<h2 style="color: #123b5c;">16. Security and safety model (summary)</h2>
+<ul>
+<li><b>Read-only inspection:</b> GeoPackages are opened in read-only mode (<code>mode=ro</code>, <code>PRAGMA query_only=ON</code>); all inspection queries use introspected identifiers that are quoted, with values passed as bound parameters.</li>
+<li><b>No shell injection:</b> the optional <code>geodiff</code> CLI backend is invoked with an argument list (no shell), a timeout, and a sanitised environment.</li>
+<li><b>Input hardening:</b> changeset metadata and JSON inputs are size-limited and schema-validated; layer file names must be plain relative names (no path separators or <code>..</code>); geometry BLOB parsing checks bounds, point limits and recursion depth; PNG snapshots in reports must be genuine PNG data.</li>
+<li><b>Atomicity:</b> staging copies, verified backups, atomic replace, stale-fingerprint checks, constraint checks before replacement, and rollback of the master if the ledger write fails.</li>
+<li><b>Least trust:</b> execution never reuses the analysis result as a shortcut — it recomputes everything from the original master and applies only the recorded decisions, validating each one again.</li>
+<li><b>No network:</b> the plugin performs no network requests of any kind; report exports are local files.</li>
+</ul>
+
+<a name="backend"></a>
+<h2 style="color: #123b5c;">17. Requirements and troubleshooting</h2>
+<p><b>Requirements:</b> QGIS 3.34 or newer (including 4.x), the <code>pygeodiff</code> Python package (MIT licence) or a <code>geodiff</code> executable on the PATH, and GeoPackage datasets.</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">Symptom / code</th><th align="left">Cause and what to do</th></tr>
+<tr><td>A banner says the diff engine is unavailable (<code>BACKEND_UNAVAILABLE</code>)</td><td>Neither <code>pygeodiff</code> nor <code>geodiff</code> could be loaded. Install it into QGIS's Python (for example <code>python-qgis-ltr.bat -m pip install pygeodiff</code>), or install the geodiff CLI and point the environment variable <code>OFFLINE_MERGE_AUDITOR_GEODIFF</code> at it (or put it on <code>PATH</code>). You can force a backend with <code>OFFLINE_MERGE_AUDITOR_BACKEND=pygeodiff|cli|auto</code>.</td></tr>
+<tr><td><code>BACKEND_VERSION</code></td><td>The installed geodiff library is too old for the operations this plugin needs. Update <code>pygeodiff</code> or the CLI.</td></tr>
+<tr><td><code>BASE_SNAPSHOT_MISSING</code></td><td>A changeset needs a three-way merge but its Base snapshot is not in <code>.offline_merge_auditor/snapshots/</code> next to the master (or its hash does not match the metadata). Use the master copy the changeset was created from, or create a fresh changeset.</td></tr>
+<tr><td><code>EXECUTION_STALE</code></td><td>The master file changed after analysis finished. Run <i>Analyze merge</i> again and re-check any conflicts, because values may have moved.</td></tr>
+<tr><td><code>CONSTRAINT_CONFLICT</code> / status <code>failed_constraint</code></td><td>A chosen resolution violates a UNIQUE or foreign-key constraint, or the database reports a constraint failure. The master is unchanged. Review the conflict choices (for example values that duplicate a unique key) and execute again.</td></tr>
+<tr><td><code>ROLLBACK_STALE</code></td><td>The master changed since the session was applied. Choose the forced rollback to create a safety backup of the current master first, or re-merge instead.</td></tr>
+<tr><td><code>DEFERRED_STALE</code></td><td>The deferred item was already resolved, or the master values it refers to have changed. Merge the original changeset again instead of picking up the old deferred item.</td></tr>
+<tr><td><code>LEDGER_ERROR</code></td><td>The ledger database could not be written. The master is restored from the backup; check free disk space and file permissions on <code>.offline_merge_auditor</code>.</td></tr>
+<tr><td>“No changes” when creating a changeset</td><td>The offline copy is byte-for-byte identical in content to the master — there is nothing to merge.</td></tr>
+<tr><td>Snapshot missing in HTML report</td><td>Spatial snapshots are optional; if the canvas cannot render a conflict the report omits the image and says so.</td></tr>
+</table>
+
+<a name="faq"></a>
+<h2 style="color: #123b5c;">18. FAQ</h2>
+<p><b>Is my data uploaded anywhere?</b> No. The plugin is offline-only and has no network code.</p>
+<p><b>What happens to a changeset after a merge?</b> A copy is archived under <code>.offline_merge_auditor/archive/&lt;session_id&gt;/</code> for the audit trail, and the original file is left where it was.</p>
+<p><b>Can I undo just one decision?</b> Not in version 1.0.0. Undo restores the whole session to the state before it was applied; decisions themselves are recorded in the ledger.</p>
+<p><b>Why does a geometry conflict not offer a merge?</b> Automatic geometry merging is intentionally out of scope for v1. You choose one side (or defer); both versions remain in the ledger and backup.</p>
+<p><b>Why wasn't a delete/edit clash reported by geodiff?</b> geodiff does not flag it, so the plugin’s semantic classifier detects it by comparing per-feature changes on both sides. Likewise, concurrent inserts that geodiff silently renumbers are reported separately so you can decide whether both should stay.</p>
+<p><b>Can I merge changesets in a different order?</b> Yes — remove and re-add them in the order you want. Order matters because each changeset is replayed on top of the previous result.</p>
+<p><b>Does it work with QGIS 4 / Qt 6?</b> Yes, the plugin uses the Qt5/Qt6 compatibility layer of <code>qgis.PyQt</code> and declares Qt 6 support in its metadata.</p>
+<p style="color: #5b6b7b; font-size: 11px; margin-top: 24px;">Offline Merge Auditor 1.0.0 — MIT licence. This manual is bundled and readable offline from the Help button anywhere in the plugin.</p>
+</body>
+</html>

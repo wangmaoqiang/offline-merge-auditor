@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';"/>
+<title>{{TITLE}}</title>
+<style>
+:root{
+  --ink:#17212b; --muted:#5f6b7a; --line:#dbe2ea; --bg:#f4f6f8; --card:#ffffff;
+  --navy:#1f3a5f; --blue:#2b7bba; --orange:#d97a1f; --green:#1e8e5a; --red:#b03a2e; --gray:#7f8c8d;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.55}
+.page{max-width:1180px;margin:0 auto;padding:28px 24px 56px}
+header.cover{background:linear-gradient(135deg,#16304f 0%,#24527a 62%,#2b7bba 100%);color:#fff;border-radius:16px;padding:28px 32px;box-shadow:0 10px 28px rgba(22,48,79,.22)}
+header.cover .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.8;font-weight:700}
+header.cover h1{margin:6px 0 8px;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+header.cover .sub{font-size:13px;opacity:.88;display:flex;flex-wrap:wrap;gap:8px 20px}
+header.cover code{background:rgba(255,255,255,.14);padding:2px 7px;border-radius:6px;font-size:12px}
+main{margin-top:20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:0 2px 10px rgba(23,33,43,.04)}
+h2{margin:0 0 12px;font-size:17px;color:var(--navy);letter-spacing:-.01em}
+p{margin:8px 0}
+.muted{color:var(--muted)}
+.tiny{font-size:11px;color:var(--muted);margin-top:12px;word-break:break-all}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fbfcfd}
+.card .k{font-size:10px;text-transform:uppercase;letter-spacing:.11em;color:var(--muted);font-weight:700}
+.card .v{margin-top:3px;font-size:13px;word-break:break-word;min-height:20px}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:700;letter-spacing:.02em;border:1px solid transparent}
+.badge.ok{background:#e8f6ef;color:#146c45;border-color:#b9e3ce}
+.badge.muted{background:#eef1f4;color:#52606d;border-color:#d7dde5}
+.badge.warn{background:#fff4e5;color:#8a520f;border-color:#f4d6a8}
+.badge.bad{background:#fdecea;color:#8e2b21;border-color:#f3c1bb}
+.note{background:#f8f4ea;border-left:4px solid #d9a441;padding:9px 12px;border-radius:6px;font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;color:var(--muted);font-size:12px;margin-bottom:8px}
+.chip{display:inline-block;border-radius:5px;padding:1px 7px;font-weight:700;font-size:11px;color:#17212b;border:1px solid rgba(0,0,0,.08)}
+.chip.ours{background:#d6eaf8}.chip.theirs{background:#fdebd0}.chip.base{background:#eceff1}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.dot.base{background:#888}.dot.ours{background:#2b7bba}.dot.theirs{background:#e67e22}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #edf1f5}
+th{background:#f5f8fb;color:#34495e;font-size:11px;text-transform:uppercase;letter-spacing:.055em;white-space:nowrap;position:sticky;top:0}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:nth-child(even) td{background:#fbfcfd}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.nowrap{white-space:nowrap}
+td.path{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:11.5px;word-break:break-all;max-width:280px}
+td.val{min-width:130px;max-width:260px;word-break:break-word}
+table.conflicts td{font-size:12px}
+tr.sev-high td:nth-child(4){color:var(--red);font-weight:700}
+tr.sev-medium td:nth-child(4){color:#9a620f;font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+figure img{display:block;width:100%;height:auto;background:#fff}
+figcaption{padding:8px 10px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line)}
+footer{margin-top:22px;color:var(--muted);font-size:11.5px;text-align:center;line-height:1.7}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+@media print{
+  html,body{background:#fff}
+  .page{max-width:none;padding:0}
+  header.cover{box-shadow:none;border-radius:0}
+  section{break-inside:avoid;box-shadow:none;border-color:#ccc}
+  .scroll{overflow:visible}
+  th{position:static}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="cover">
+    <div class="eyebrow">Offline Merge Auditor · v{{PLUGIN_VERSION}}</div>
+    <h1>Merge Audit Report</h1>
+    <div class="sub">
+      <span>Session <code>{{SESSION_ID}}</code></span>
+      <span>Generated {{GENERATED_AT}}</span>
+      <span>Offline · self-contained</span>
+    </div>
+  </header>
+  <main>
+    <section>
+      <h2>Session header</h2>
+      {{HEADER}}
+    </section>
+    {{SECTIONS}}
+  </main>
+  <footer>
+    {{FOOTER_NOTE}}
+  </footer>
+</div>
+</body>
+</html>

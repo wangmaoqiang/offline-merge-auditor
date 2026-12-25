@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Offline Merge Auditor — 中文说明书</title>
+</head>
+<body style="font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif; font-size: 13px; color: #1c2833;">
+
+<table width="100%" cellpadding="10" cellspacing="0" style="background-color: #123b5c;">
+<tr><td>
+<div style="font-size: 20px; font-weight: 700; color: #ffffff;">Offline Merge Auditor（离线合并审计器）</div>
+<div style="font-size: 13px; color: #cfe3f3;">把离线编辑过的 GeoPackage 副本安全、可解释、可追溯、可回滚地合回母版 GeoPackage。</div>
+<div style="font-size: 11px; color: #9fc4e0;">版本 1.0.0 &nbsp;·&nbsp; 完全离线运行 &nbsp;·&nbsp; 仅支持 GeoPackage（v1）</div>
+</td></tr>
+</table>
+
+<p style="color: #5b6b7b; font-size: 12px;">
+<b>目录</b> &nbsp;
+<a href="#zh-what">1. 插件定位</a> &nbsp;|&nbsp;
+<a href="#zh-boundary">2. 边界与不做的事</a> &nbsp;|&nbsp;
+<a href="#zh-quick">3. 快速上手</a> &nbsp;|&nbsp;
+<a href="#zh-states">4. 面板五态流程</a> &nbsp;|&nbsp;
+<a href="#zh-changesets">5. 变更集与指纹</a> &nbsp;|&nbsp;
+<a href="#zh-conflicts">6. 冲突类型</a> &nbsp;|&nbsp;
+<a href="#zh-adjudicate">7. 裁决窗口</a> &nbsp;|&nbsp;
+<a href="#zh-canvas">8. 画布内裁决</a> &nbsp;|&nbsp;
+<a href="#zh-batch">9. 批量规则</a> &nbsp;|&nbsp;
+<a href="#zh-guided">10. 引导模式</a> &nbsp;|&nbsp;
+<a href="#zh-execute">11. 执行、备份与原子性</a> &nbsp;|&nbsp;
+<a href="#zh-timeline">12. 时间线、回滚与暂缓项</a> &nbsp;|&nbsp;
+<a href="#zh-impact">13. 合并后影响图层</a> &nbsp;|&nbsp;
+<a href="#zh-reports">14. 审计报告</a> &nbsp;|&nbsp;
+<a href="#zh-security">15. 安全设计</a> &nbsp;|&nbsp;
+<a href="#zh-backend">16. 环境依赖与故障排查</a> &nbsp;|&nbsp;
+<a href="#zh-faq">17. 常见问题</a>
+</p>
+<hr/>
+
+<a name="zh-what"></a>
+<h2 style="color: #123b5c;">1. 插件定位</h2>
+<p><b>Offline Merge Auditor</b> 负责离线编辑流程的“合回”一端：外业人员在笔记本或平板上编辑母版 GeoPackage 的副本，副本回到内业后，本插件把每一份离线变更集重放到母版上，识别冲突，让人在完整上下文（Base / Ours / Theirs）中逐项裁决，然后把裁决结果作为一次<b>原子、可审计、可回滚</b>的合并会话写入母版。</p>
+<p>它<b>不负责</b>数据导出、移动端编辑或同步，而是与这些工具互补：那些工具负责“把数据带出去”，本插件负责“把数据安全地带回来”。</p>
+<ul>
+<li><b>安全</b>：所有变更集能在临时副本上完整重放、约束校验通过、且强制备份写入成功后，才会替换母版。</li>
+<li><b>可解释</b>：每个冲突都带 Base / Ours / Theirs 三方值、通俗摘要、严重级别，悬停按钮即可预览“将被丢弃的修改”。</li>
+<li><b>可追溯</b>：每次会话、每条裁决、每条规则、每个实际应用的操作与暂缓项都写入 <code>merge_ledger.sqlite</code>，并可导出 HTML / JSON / SQLite 审计报告。</li>
+</ul>
+
+<a name="zh-boundary"></a>
+<h2 style="color: #123b5c;">2. 边界与不做的事</h2>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">相近工具</th><th align="left">与本插件的区别</th></tr>
+<tr><td>Offline Editing（QGIS 核心插件）</td><td>把图层复制到工作库、同步时直接覆盖原数据，不做冲突检测（QGIS #15208）。本插件绝不静默覆盖：先分类冲突、要求裁决或显式暂缓，并全程留痕。</td></tr>
+<tr><td>Mergin Maps / QFieldSync</td><td>云端同步的协同编辑体系。本插件面向文件式 GeoPackage 副本，不需要服务器或账号，产生本地审计轨迹。</td></tr>
+<tr><td>RecoverLand</td><td>灾后土地产权数据采集工具。本插件是通用 GeoPackage 合并审计工具，不绑定行业。</td></tr>
+<tr><td>GeoLineage</td><td>记录工程中图层的数据血缘。本插件在账本和报告中记录一次合并会话的来源与决策（谁、基于哪份变更集、对应哪份备份）。</td></tr>
+<tr><td>NextGIS Connect</td><td>与 NextGIS Web 平台交换数据。本插件与厂商无关，只处理本地 GeoPackage 文件。</td></tr>
+<tr><td>Tissot / LayerDiffViewer</td><td>图层差异可视化工具。本插件在其之外提供完整合并管线：变更集生成、三方 rebase、冲突分类、裁决、原子执行、回滚与报告。</td></tr>
+</table>
+<p><b>1.0.0 版不支持：</b>PostGIS 等数据库后端；几何冲突的自动合并；操作粒度的撤销（撤销以合并会话为单位）；跨会话实时协作；GeoPackage 之外的格式；移动端或导出工具。</p>
+
+<a name="zh-quick"></a>
+<h2 style="color: #123b5c;">3. 快速上手</h2>
+<ol>
+<li><b>生成变更集</b>：在面板点击“从离线编辑创建变更集…”，选择母版 GeoPackage 与离线编辑后的副本，填写来源标识（如 <code>surveyor_A_tablet</code>）和显示标签。插件在副本旁写出 <code>changeset_&lt;来源&gt;_&lt;时间戳&gt;.gpkg-diff</code> 及同名 <code>.meta.json</code>，并在母版旁的 <code>.offline_merge_auditor/snapshots/</code> 保存 Base 快照。</li>
+<li><b>选择母版并加入变更集</b>：在面板选择母版文件，添加一个或多个变更集（可直接选文件、选 <code>.meta.json</code>，或选文件夹）。多个变更集按列表顺序依次重放，顺序很重要。</li>
+<li><b>预检分析</b>：点击“分析合并”。插件用变更集的 Base 指纹与当前母版比对：未变 → <b>二元合并</b>（副本 vs 母版）；已变 → <b>三方合并</b>（Base 快照、Theirs=母版、Ours=离线副本）。</li>
+<li><b>裁决冲突</b>：打开裁决窗口、引导模式、画布迷你卡或批量规则面板逐项处理。每个冲突都必须有决定，或保持“暂缓”。</li>
+<li><b>执行合并</b>：核对执行确认摘要。插件强制生成 <code>master_backup_&lt;时间戳&gt;.gpkg</code>，原子替换母版，并写入合并账本。</li>
+<li><b>导出与回滚</b>：在“账本与报告”页导出 HTML / JSON / SQLite 审计报告；在“时间线与回滚”页可整会话撤销，或日后拾起暂缓项。</li>
+</ol>
+
+<a name="zh-states"></a>
+<h2 style="color: #123b5c;">4. 面板五态流程</h2>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">状态</th><th align="left">含义</th><th align="left">可执行操作</th></tr>
+<tr><td><b>EMPTY</b></td><td>尚未选择母版或没有变更集；若缺少 geodiff 引擎会显示引导卡片。</td><td>选择母版、添加变更集、创建变更集、打开帮助。</td></tr>
+<tr><td><b>PRECHECK</b></td><td>显示每个变更集的预检卡片：来源、各图层操作计数、人类可读摘要、Base 指纹是否匹配、将采用的合并模式（三元模式卡片带橙色左边框并标注“→ 三元合并模式”）。</td><td>核对卡片、增删变更集、开始分析。</td></tr>
+<tr><td><b>ANALYSIS</b></td><td>后台任务在临时副本上重放全部变更集、rebase 并分类冲突；母版只读，绝不被修改。</td><td>等待（或取消返回预检）。</td></tr>
+<tr><td><b>ADJUDICATING</b></td><td>摘要视图与裁决窗口显示冲突；子态 <b>CANVAS_MODE</b>（画布内裁决）与 <b>BATCH_RULES</b>（展开批量规则面板）。</td><td>逐项裁决、暂缓、或“仅合并无冲突项”；进度显示“已裁决 x / y”。</td></tr>
+<tr><td><b>EXECUTING</b></td><td>从头在暂存副本上重算合并并套用决定，校验、备份、原子替换、写账本。</td><td>等待结果。</td></tr>
+<tr><td><b>DONE</b></td><td>结果卡：自动操作数、已裁决数、暂缓数、会话号、母版与备份路径；消息栏可点击通知“Merge complete: N automatic + M adjudicated. Click to open the merge ledger.”</td><td>查看账本与报告、导出报告、切换影响图层、开始新的合并。被撤销的会话以 <b>ROLLED_BACK</b> 子态显示。</td></tr>
+</table>
+
+<a name="zh-changesets"></a>
+<h2 style="color: #123b5c;">5. 变更集、Base 快照与指纹</h2>
+<ul>
+<li><b><code>*.gpkg-diff</code></b>：由 <code>pygeodiff</code> 或系统 <code>geodiff</code> 计算出的可执行变更文件。</li>
+<li><b><code>*.meta.json</code></b>：人类可读元数据，包含 <code>schema_version</code>、<code>source_id</code>、<code>source_label</code>、<code>created_at</code>、<code>base_fingerprint</code>（<code>sha256</code>、<code>feature_counts</code>、<code>snapshot_time</code>）、逐图层 <code>operations</code>（insert / update_attr / update_geom / delete）、外包矩形与 <code>human_summary</code>、可选 <code>spatial_hint</code> 以及 <code>geodiff_binary</code> 文件名。</li>
+</ul>
+<p><b>母版指纹</b>：整个 GeoPackage 文件的 SHA-256，加上逐图层要素计数。</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">模式</th><th align="left">触发条件</th><th align="left">做法</th></tr>
+<tr><td><b>二元合并</b></td><td>Base 指纹与当前母版一致（副本取走后母版没变）。</td><td>直接把变更集应用到母版副本，rebase 不会产生冲突，只有约束错误会中止。</td></tr>
+<tr><td><b>三元合并</b></td><td>Base 指纹与当前母版不一致（副本取走后母版又有修改）。</td><td>先还原精确的 Base 快照，计算 Theirs（母版相对 Base 的改动），用 geodiff 执行 Base→Theirs→Ours 的 rebase，收集并分类冲突。</td></tr>
+</table>
+<p><b>缺少元数据</b>时（只有 <code>.gpkg-diff</code>），插件仍可处理，但会降级为二元模式并给出明确警告，来源标识由文件名推导，绝不猜测 Base 快照。若三元合并需要 Base 快照却缺失或哈希不符，分析直接以 <code>BASE_SNAPSHOT_MISSING</code> 中止。</p>
+<p><b>多变更集</b>按顺序依次重放：后一个变更集把前面的结果当作“母版（Theirs）”。</p>
+
+<a name="zh-conflicts"></a>
+<h2 style="color: #123b5c;">6. 冲突类型</h2>
+<p>所有冲突统一使用：<b>Base</b>=副本取走时的母版；<b>Ours</b>=离线副本的修改；<b>Theirs</b>=合并时的母版。</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">类型</th><th align="left">级别</th><th align="left">检测方式</th><th align="left">含义</th><th align="left">允许的决定</th></tr>
+<tr><td><b>属性冲突</b>（attr）</td><td>高</td><td>geodiff rebase + 分类器</td><td>双方把同一字段改成不同的值。</td><td>采用我们的、采用母版的、手动输入值…、暂缓</td></tr>
+<tr><td><b>几何冲突</b>（geom）</td><td>高</td><td>geodiff rebase + 分类器</td><td>双方修改了同一要素的几何（WKB 不同）。</td><td>采用我们的、采用母版的、暂缓（v1 不自动融合几何）</td></tr>
+<tr><td><b>删除/编辑冲突</b>（delete_edit）</td><td>高</td><td>语义分类器（geodiff 不报此冲突）</td><td>一方删除了要素，另一方又编辑了它。</td><td>采用我们的、采用母版的、暂缓（按钮文字会标明哪方删除、哪方保留编辑）</td></tr>
+<tr><td><b>并发插入</b>（concurrent_insert）</td><td>中</td><td>语义分类器（geodiff 会静默重编号）</td><td>双方都新增了要素，且 FID 相同或外包矩形相交。</td><td>两者都保留（我们的可能被重编号）、采用我们的、采用母版的、暂缓</td></tr>
+<tr><td><b>可能的静默断链</b>（silent_break）</td><td>中</td><td>启发式分类器</td><td>一方删除了要素，而另一方可能仍通过“看起来像引用”的字段引用它。</td><td>确认并保留、暂缓（不改任何数据）</td></tr>
+</table>
+<div style="background-color: #fff6e5; border-left: 4px solid #e67e22; padding: 8px 10px;">
+<b>关于 silent_break——仅为启发式警告。</b>分类器只扫描名称符合引用约定的字段（<code>fid</code>、<code>*_id</code>、<code>*_fid</code>、<code>parent</code>、<code>*_ref</code>、<code>ref</code>）中被修改的值，并排除要素自身主键。它<b>不</b>检查声明的外键约束或拓扑关系，也<b>不承诺 100% 召回</b>。它只是提醒你去核实，不代表已经证实存在悬空引用；确认后仅记录“已检查”，不修改数据。
+</div>
+
+<a name="zh-adjudicate"></a>
+<h2 style="color: #123b5c;">7. 裁决窗口</h2>
+<p>裁决窗口为非模态：可以一边开着窗口一边在画布上操作。在面板上确认执行之前，母版不会有任何变化。</p>
+<ul>
+<li><b>左侧冲突列表</b>：✓ 已决、▲ 高严重度未决、• 其他未决。可按“全部 / 未解决 / 高严重度 / 已暂缓”筛选；已决项显示其裁决结果。</li>
+<li><b>右侧详情</b>：标题（图层 · FID · 类型）、严重度/类型/来源标签、通俗摘要、<b>空间对比</b>（Base 灰、Ours 蓝、Theirs 橙，自动缩放并带“缩放到冲突”按钮）、<b>属性差异表</b>（字段 | Base | Ours | Theirs）。默认只列出有差异的字段，勾选“显示全部字段”可看整行。</li>
+<li><b>属性差异表</b>：点击 Ours 或 Theirs 的单元格即高亮该侧并选择该字段，另一侧变灰；按 <code>Ctrl+Enter</code>（或 <code>Ctrl+Return</code>）应用当前高亮的一侧。</li>
+<li><b>底部操作栏</b>：采用我们的 / 采用母版的 / 暂缓，属性冲突另有“手动输入值…”，并发插入为“两者都保留”，静默断链为“确认并保留”。<b>鼠标悬停在按钮上会显示“影响预览”</b>：哪些修改会写入母版、哪些不会被写入（被丢弃的修改仍会记入合并日志并保存在备份中）。</li>
+<li><b>多选批量操作</b>：Ctrl/Shift 多选（Ctrl+A 选中当前筛选下全部），右键菜单可对所选范围批量“采用我们的 / 采用母版的 / 暂缓 / 标记为需外业核实”。</li>
+<li><b>关闭窗口</b>：只隐藏窗口，已记录的决策保留；从未处理的冲突在执行时转为暂缓项。窗口右上角 <b>Help</b> 打开本说明书。</li>
+</ul>
+<p><b>“暂缓”的含义</b>：暂缓的争议修改<b>不写入</b>母版，母版在该冲突处保持当前（theirs）状态，同时该冲突进入 <code>deferred_items</code> 表，日后可作为独立会话被拾起处理并留痕。</p>
+
+<a name="zh-canvas"></a>
+<h2 style="color: #123b5c;">8. 画布内裁决（迷你卡）</h2>
+<p>在 ADJUDICATING 状态勾选“在画布上裁决”，即激活专用地图工具：全部冲突以叠加层显示在画布上（Base 灰色虚线、Ours 蓝色、Theirs 橙色、已决绿色）；左上角迷你上下文条显示“第 i/n 个冲突 · 图层 · FID · 类型”以及 ‹ › 切换按钮，并随地图范围刷新。</p>
+<p>左键点击冲突要素，在鼠标旁弹出<b>迷你卡</b>：显示图层/FID/类型；几何冲突显示“不同顶点数”和面积差；属性冲突列出双方取值；底部是操作按钮。迷你卡键盘快捷键：</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">按键</th><th align="left">决定</th></tr>
+<tr><td><b>1</b></td><td>采用我们的（adopt_ours）</td></tr>
+<tr><td><b>2</b></td><td>采用母版的（adopt_theirs）</td></tr>
+<tr><td><b>3</b></td><td>两者都保留（仅并发插入）</td></tr>
+<tr><td><b>0</b></td><td>暂缓（deferred）</td></tr>
+<tr><td><b>D</b></td><td>打开完整详情（跳转到裁决窗口对应项）</td></tr>
+<tr><td><b>Esc</b></td><td>隐藏迷你卡</td></tr>
+</table>
+<p>迷你卡与裁决窗口走的是同一个裁决回调，方法记为 <code>mini_card</code>，决定后立即刷新列表、计数与叠加层。关闭该工具或离开裁决状态时，会恢复原来的图层集合与地图工具。</p>
+
+<a name="zh-batch"></a>
+<h2 style="color: #123b5c;">9. 批量规则面板</h2>
+<p>折叠面板“批量规则——按规则批量解决冲突”由以下条件构建规则：<b>冲突类型</b>（仅列出存在的类型）、<b>字段</b>（仅属性冲突，可选具体字段或“任意字段”）、<b>Ours 为 / Theirs 为</b>（仅属性冲突，可选的值条件，按显示文本区分大小写比较，留空表示任意值）、<b>动作</b>（仅该类型合法的动作）。</p>
+<p><b>必须先预览：</b>点击“预览匹配项”后，命中的冲突会在冲突列表和画布上高亮并显示数量，此时“应用规则”才可用；修改任何条件都会使预览失效。应用后，命中项的裁决记为 <code>rule:&lt;规则号&gt;</code>，实际动作单独记录，方式记为 <code>batch_rule</code>；规则定义与命中数量写入 <code>batch_rules</code> 表。规则绝不会影响预览范围之外的冲突。</p>
+
+<a name="zh-guided"></a>
+<h2 style="color: #123b5c;">10. 引导模式</h2>
+<p>在裁决窗口标题栏勾选“引导式说明”（或在面板开启），右侧不再显示原始表格，而是分步向导：</p>
+<ul>
+<li>开头概述差异构成与建议处理顺序：先处理删除/编辑与并发插入，再处理几何、属性，最后核对静默断链警告。</li>
+<li>每个冲突一页：用通俗故事讲清“哪边做了什么”，高亮相关取值；每个选项按钮下方写明选择后的后果；进度圆点用绿色表示已决、蓝色表示当前、其余为空心未决。</li>
+<li>用“上一步 / 下一步”翻页，最后一页“完成引导”回到冲突列表。属性冲突可点“在详情页手动输入值…”直接跳到详情并弹出手动输入。</li>
+</ul>
+<p>引导模式与其他视图共用同一裁决回调，可以混合使用；在面板确认执行前不会写入母版。</p>
+
+<a name="zh-execute"></a>
+<h2 style="color: #123b5c;">11. 执行、强制备份与原子性</h2>
+<p>点击“核对并执行…”（或“仅合并无冲突项”）后，会先出现确认摘要：母版路径、即将创建的备份名、自动操作数、已裁决数、暂缓数。确认后依次发生：</p>
+<ol>
+<li><b>过期检查</b>：当前母版指纹必须等于分析时记录的指纹，否则报 <code>EXECUTION_STALE</code>（“请重新运行分析”），不写入任何内容。</li>
+<li><b>从头重算</b>：在母版副本（暂存文件）上重新重放所有变更集、rebase、分类，并把你的决定重新校验后套用到暂存副本；不会盲信分析阶段的结果。</li>
+<li><b>完整性校验</b>：GeoPackage 校验（<code>PRAGMA quick_check</code> 等）与 <code>PRAGMA foreign_key_check</code>；新增外键违例或 SQLite 约束错误（如 UNIQUE 冲突）会以 <code>CONSTRAINT_CONFLICT</code> 中止，会话标记为 <code>failed_constraint</code>，<b>母版保持原样，不留半写入状态</b>。</li>
+<li><b>计算实际应用的操作</b>：对母版与暂存副本重新做一次差异，只有真正变化的操作为 <code>applied_operations</code>。</li>
+<li><b>强制备份</b>：在母版同目录写出 <code>master_backup_&lt;YYYYMMDD_HHMMSS&gt;.gpkg</code>（重名自动加序号），回读并校验 SHA-256。</li>
+<li><b>原子替换</b>：先把暂存文件复制为母版同目录的临时文件，再原子改名覆盖母版。</li>
+<li><b>写入账本</b>：整个会话在一个 SQLite 事务中写入 <code>merge_ledger.sqlite</code>，包括备份路径与 SHA-256、合并后的母版指纹。</li>
+</ol>
+<p>若账本写入失败，插件用备份恢复母版并报 <code>LEDGER_ERROR</code>；若恢复也失败，会给出备份路径并标记为不可恢复错误。所有失败路径都会写入状态为 <code>failed</code> 或 <code>failed_constraint</code> 的审计记录（无备份、无已应用操作）。</p>
+
+<a name="zh-timeline"></a>
+<h2 style="color: #123b5c;">12. 时间线、会话级回滚与暂缓项拾起</h2>
+<p>“时间线与回滚”页按时间倒序列出当前母版账本中的所有会话：时间、会话号、合并模式、变更集数量、自动 + 已裁决操作数、状态；被撤销的会话以灰色空心标记保留在列表中。</p>
+<p><b>回滚以会话为单位</b>（不是单条操作）：</p>
+<ul>
+<li>点击“撤销此会话…”：提示“撤销将把母版恢复到 &lt;时间&gt; 之前的状态；之后的会话会被标记为‘基于已回滚状态’，需要重新合并”。</li>
+<li>校验备份位于母版同目录、前缀与扩展名正确、文件存在，且 SHA-256 与账本一致；被篡改、移动或丢失的备份会被拒绝使用。</li>
+<li>若母版在会话应用后又发生了变化（与 <code>master_fingerprint_after</code> 不符），普通回滚以 <code>ROLLBACK_STALE</code> 拒绝；可选择<b>强制回滚</b>，此时会先为当前母版创建安全备份 <code>master_before_rollback_&lt;时间戳&gt;.gpkg</code>。</li>
+<li>备份被原子恢复；原会话状态变为 <code>rolled_back</code>；其后同一母版上所有 applied 会话变为 <code>invalidated</code>（“基于已回滚会话…，需重新合并”），记录永不删除。面板显示 <b>ROLLED_BACK</b> 子态。</li>
+</ul>
+<p><b>暂缓项全局视图</b>：同一页列出所有会话的暂缓项（图层、FID、类型、原因、来源会话、是否已解决）。对未解决项点击“拾起处理…”：</p>
+<ul>
+<li>弹出单冲突裁决窗口（带原始 Base / Ours / Theirs 值），像普通冲突一样裁决；点击“应用到母版…”后，它作为一次<b>新的独立合并会话</b>执行（模式 <code>deferred_resolution</code>，记录父会话，方式 <code>deferred_pickup</code>）。</li>
+<li>应用前会检查该暂缓项相对当前母版是否<b>仍然有效</b>（延后时的取值不能被漂移），否则以 <code>DEFERRED_STALE</code> 停止并提示重新合并。</li>
+<li>新会话同样经过暂存、强制备份、原子替换与审计；在同一账本事务中把原暂缓项标记 <code>resolved_in_session</code> 与 <code>picked_up_at</code>。静默断链项拾起仅记为“已确认”，不改数据、不需要备份。</li>
+</ul>
+
+<a name="zh-impact"></a>
+<h2 style="color: #123b5c;">13. 合并后影响图层</h2>
+<p>合并成功后，面板提供“显示合并后影响图层”开关（默认开启）。插件在工程图层树中添加“Offline Merge Auditor — Impact”组，为每个受影响的图层生成一个内存图层：<b>绿色</b>表示本次新增或修改的要素，<b>灰色</b>表示被删除的要素（几何取自备份）。取消勾选即移除该组。影响图层仅供复核查看，不含任何可编辑数据，也不会写入 GeoPackage。</p>
+
+<a name="zh-reports"></a>
+<h2 style="color: #123b5c;">14. 审计报告</h2>
+<ul>
+<li><b>HTML 报告</b>：单文件自包含，包括会话头（状态、操作者、模式、计数、母版、备份及 SHA-256、账本 SHA-256）、消费的变更集、裁决记录表（Base / Ours / Theirs / 裁决 / 裁决人 / 备注）、可选的空间快照（base64 PNG 内嵌）、实际应用操作、暂缓项与批量规则。所有动态文本均做 HTML 转义，并通过 Content-Security-Policy 限制页面只能使用内联样式与 data: 图片。</li>
+<li><b>JSON 报告</b>：完整会话数据包，便于与其他系统集成。</li>
+<li><b>SQLite 账本</b>：通过 SQLite 备份接口导出的账本一致性副本，用于归档。</li>
+</ul>
+
+<a name="zh-security"></a>
+<h2 style="color: #123b5c;">15. 安全设计要点</h2>
+<ul>
+<li><b>只读检查</b>：检查阶段以只读方式打开 GeoPackage（<code>mode=ro</code> 与 <code>PRAGMA query_only=ON</code>）；表名、列名来自内省结果并加引号，值全部参数绑定。</li>
+<li><b>无命令注入</b>：可选的 <code>geodiff</code> 命令行后端通过参数列表调用（不经过 shell），带超时与净化后的环境变量。</li>
+<li><b>输入加固</b>：元数据与 JSON 有大小和结构校验；图层文件名必须是安全的相对名（禁止路径分隔符与 <code>..</code>）；几何 BLOB 解析有边界、点数与递归深度限制；报告中的 PNG 快照必须是合法 PNG 数据。</li>
+<li><b>原子性与最小信任</b>：暂存副本、校验过的备份、原子替换、过期指纹检查、约束预检、账本失败自动恢复母版；执行时从头重算并逐条复核决定。</li>
+<li><b>零网络</b>：插件不发起任何网络请求，报告导出只写本地文件。</li>
+</ul>
+<p>账本位置：<code>&lt;母版目录&gt;/.offline_merge_auditor/merge_ledger.sqlite</code>；Base 快照在 <code>snapshots/</code>；已消费的变更集归档在 <code>archive/&lt;session_id&gt;/</code>；临时工作副本在 <code>tmp/</code>（超过 7 天的旧目录自动清理）。</p>
+
+<a name="zh-backend"></a>
+<h2 style="color: #123b5c;">16. 环境依赖与故障排查</h2>
+<p><b>依赖</b>：QGIS 3.34 及以上（含 4.x）；<code>pygeodiff</code> Python 包（MIT 许可）或 PATH 中可用的 <code>geodiff</code> 可执行文件；仅支持 GeoPackage 数据。</p>
+<table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border-color: #c8d0d8;">
+<tr style="background-color: #eaf1f7;"><th align="left">现象 / 错误码</th><th align="left">原因与处理</th></tr>
+<tr><td>提示引擎不可用（<code>BACKEND_UNAVAILABLE</code>）</td><td>既无法加载 <code>pygeodiff</code> 也找不到 <code>geodiff</code>。可在 QGIS 自带 Python 中安装（如 <code>python-qgis-ltr.bat -m pip install pygeodiff</code>），或安装 geodiff 命令行并用环境变量 <code>OFFLINE_MERGE_AUDITOR_GEODIFF</code> 指向它（或加入 <code>PATH</code>）；可用 <code>OFFLINE_MERGE_AUDITOR_BACKEND=pygeodiff|cli|auto</code> 强制选择后端。</td></tr>
+<tr><td><code>BACKEND_VERSION</code></td><td>geodiff 库版本过旧，请升级 <code>pygeodiff</code> 或命令行。</td></tr>
+<tr><td><code>BASE_SNAPSHOT_MISSING</code></td><td>三元合并所需的 Base 快照不在母版旁的 <code>.offline_merge_auditor/snapshots/</code> 中，或哈希与元数据不符。请改用生成变更集时的那台机器上的母版快照，或重新生成变更集。</td></tr>
+<tr><td><code>EXECUTION_STALE</code></td><td>分析完成后母版文件又变了。重新点击“分析合并”，并复核可能已变化的冲突。</td></tr>
+<tr><td><code>CONSTRAINT_CONFLICT</code> / 状态 <code>failed_constraint</code></td><td>裁决结果违反 UNIQUE 或外键约束等。母版未被修改。请调整冲突选择（例如会重复唯一键的取值）后再次执行。</td></tr>
+<tr><td><code>ROLLBACK_STALE</code></td><td>会话应用后母版又被修改。选择强制回滚（会先为当前母版创建安全备份），或重新合并。</td></tr>
+<tr><td><code>DEFERRED_STALE</code></td><td>该暂缓项已被解决，或它依赖的母版取值已变化。请直接重新合并原始变更集。</td></tr>
+<tr><td><code>LEDGER_ERROR</code></td><td>账本写入失败，母版已从备份恢复。请检查磁盘空间与 <code>.offline_merge_auditor</code> 目录权限。</td></tr>
+<tr><td>创建变更集时提示“没有变化”</td><td>离线副本与母版在数据内容上完全一致，没有可合并的变更。</td></tr>
+</table>
+
+<a name="zh-faq"></a>
+<h2 style="color: #123b5c;">17. 常见问题</h2>
+<p><b>数据会被上传到网络吗？</b> 不会。插件完全离线，没有任何网络代码。</p>
+<p><b>合并后原变更集文件还在吗？</b> 在。插件会把副本归档到 <code>.offline_merge_auditor/archive/&lt;session_id&gt;/</code>，原文件保持不动。</p>
+<p><b>能撤销单个决定吗？</b> 1.0.0 版不支持。撤销以整次合并会话为单位，把母版恢复到该会话应用之前的状态；决定本身都记录在账本中。</p>
+<p><b>几何冲突为什么不能自动融合？</b> v1 有意不自动合并几何，请选择一侧或暂缓；两边的版本都保留在账本与备份中。</p>
+<p><b>为什么删除/编辑冲突不是 geodiff 报出来的？</b> geodiff 不会把它标为冲突，插件通过对比双方逐要素变更的语义分类器补出；同样，被 geodiff 静默重编号的并发插入也被单独列出，交由你决定是否两者都保留。</p>
+<p><b>可以调整变更集顺序吗？</b> 可以，在列表中移除后按需要的顺序重新添加。顺序会影响结果，因为后一个变更集建立在前一个的结果之上。</p>
+<p><b>支持 QGIS 4 / Qt 6 吗？</b> 支持。插件统一通过 <code>qgis.PyQt</code> 兼容层使用 Qt，并在元数据中声明支持 Qt 6。</p>
+<p style="color: #5b6b7b; font-size: 11px; margin-top: 24px;">Offline Merge Auditor 1.0.0 — MIT 许可。本说明书随插件打包，可在插件内任意位置的 Help 按钮离线阅读。</p>
+</body>
+</html>
